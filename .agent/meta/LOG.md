@@ -6780,3 +6780,4 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 
 ## 2026-11-26 — Hướng dẫn HR đặt phòng TDC (ảnh)
 - Chụp 5 ảnh trên máy (next start local, hồ sơ tạm "Nguyễn Văn Mẫu (ảnh hướng dẫn)", Discord/push/mail tắt env): form Offline + phòng, chọn phòng, đã đặt, phòng bận, lỗi + Thử lại (giả lập room_state=error). Gửi Telegram cho sếp (msg 5684–5688) kèm hướng dẫn chữ. Đã xoá hồ sơ tạm qua API (trả phòng) + xoá booking thử bên TDC (còn 0), logout phiên tạm. Ảnh ở .playwright-mcp/guide-*.png (gitignore).
+- Đăng hướng dẫn + 5 ảnh lên Discord kênh tdg-hiring (webhook TDG_Hiring = DISCORD_WEBHOOK_HR), @everyone, msg 1575332161186431069. Lần đầu lỡ gửi tin chỉ có ảnh (payload ở TMPDIR sandbox khác) → đã xoá qua webhook (204) trước khi gửi lại.
