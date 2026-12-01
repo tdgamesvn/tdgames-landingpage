@@ -121,6 +121,26 @@ export function dueReminders(i: {
   );
 }
 
+/** Mail nhắc ứng viên: từ 08:00 VN ngày làm việc liền trước ngày đi làm; đặt muộn thì vẫn gửi cho đến hết ngày trước ngày đi làm. */
+export function candidateReminderDue(i: { startDate: string | null; todayVn: string; minutesVn: number }): boolean {
+  if (!i.startDate || !isValidDate(i.startDate) || i.minutesVn < 480) return false;
+  return prevWorkingDay(i.startDate) <= i.todayVn && i.todayVn < i.startDate;
+}
+
+/** Nhắc HR chưa mời Platform: từ 3 ngày làm việc trước ngày đi làm (= hrAlertDate, tính lại ở đây để khỏi vòng import với hr-platform-bridge). */
+export function platformInviteAlertDue(i: {
+  startDate: string | null;
+  todayVn: string;
+  minutesVn: number;
+  invited: boolean;
+  reminded: OnboardReminded;
+}): boolean {
+  if (!i.startDate || !isValidDate(i.startDate) || i.invited || i.minutesVn < 480) return false;
+  const alertFrom = prevWorkingDay(prevWorkingDay(prevWorkingDay(i.startDate)));
+  if (!(alertFrom <= i.todayVn && i.todayVn < i.startDate)) return false;
+  return i.reminded.platform_invite?.for_date !== i.startDate;
+}
+
 export function canTickItem(i: {
   role: HrRole;
   perms: Set<PermissionKey>;

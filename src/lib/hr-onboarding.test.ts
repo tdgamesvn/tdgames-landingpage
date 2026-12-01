@@ -5,6 +5,8 @@ import {
   DEFAULT_ONBOARDING_TEMPLATE,
   ONBOARD_STAGES,
   canTickItem,
+  candidateReminderDue,
+  platformInviteAlertDue,
   dueReminders,
   isOnboardingEligible,
   itemsFromTemplate,
@@ -18,6 +20,7 @@ import {
   shortDateVi,
   validateOnboardingTemplate,
 } from "./hr-onboarding.ts";
+import type { OnboardReminded } from "./hr-onboarding.ts";
 import type { PermissionKey } from "./hr-permissions.ts";
 
 // node --test src/lib/hr-onboarding.test.ts
@@ -135,4 +138,28 @@ test("parseReminded: giữ accounts_auto hợp lệ, bỏ khi sai kiểu", () =>
     accounts_auto: { at: "2026-12-02T01:00:00Z", for_date: "2026-12-07" },
   });
   assert.deepEqual(parseReminded({ accounts_auto: { at: 5, for_date: "x" } }), {});
+});
+
+test("candidateReminderDue: đi làm T2 07/12 → từ T6 04/12 08:00; không 07:59, không đúng ngày đi làm", () => {
+  const s = "2026-12-07";
+  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-04", minutesVn: 480 }), true);
+  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-04", minutesVn: 479 }), false);
+  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-03", minutesVn: 600 }), false);
+  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-07", minutesVn: 600 }), false);
+  assert.equal(candidateReminderDue({ startDate: null, todayVn: "2026-12-04", minutesVn: 600 }), false);
+});
+test("candidateReminderDue: ngày đặt muộn (hôm nay T3, đi làm T4) → true", () => {
+  assert.equal(candidateReminderDue({ startDate: "2026-12-02", todayVn: "2026-12-01", minutesVn: 900 }), true);
+});
+
+test("platformInviteAlertDue: đi làm 07/12 → từ 02/12; đã mời / đã nhắc đúng ngày → false; đổi ngày → true", () => {
+  const base = { startDate: "2026-12-07", minutesVn: 480, invited: false, reminded: {} as OnboardReminded };
+  assert.equal(platformInviteAlertDue({ ...base, todayVn: "2026-12-01" }), false);
+  assert.equal(platformInviteAlertDue({ ...base, todayVn: "2026-12-02" }), true);
+  assert.equal(platformInviteAlertDue({ ...base, todayVn: "2026-12-02", minutesVn: 479 }), false);
+  assert.equal(platformInviteAlertDue({ ...base, todayVn: "2026-12-07" }), false);
+  assert.equal(platformInviteAlertDue({ ...base, todayVn: "2026-12-03", invited: true }), false);
+  const r = { platform_invite: { at: "x", for_date: "2026-12-07" } };
+  assert.equal(platformInviteAlertDue({ ...base, todayVn: "2026-12-03", reminded: r }), false);
+  assert.equal(platformInviteAlertDue({ ...base, startDate: "2026-12-08", todayVn: "2026-12-03", reminded: r }), true);
 });
