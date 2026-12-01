@@ -81,4 +81,9 @@ test("isOnboardReminderEnabled: chỉ true mới bật", () => {
   assert.equal(isOnboardReminderEnabled(undefined), false);
   assert.equal(isOnboardReminderEnabled(null), false);
   assert.equal(isOnboardReminderEnabled("yes"), false);
+  assert.equal(isOnboardReminderEnabled("true"), true);
+  assert.equal(isOnboardReminderEnabled(" TRUE "), true);
+  assert.equal(isOnboardReminderEnabled("false"), false);
+  assert.equal(isOnboardReminderEnabled("off"), false);
+  assert.equal(isOnboardReminderEnabled(""), false);
 });

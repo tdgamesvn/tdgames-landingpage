@@ -128,7 +128,7 @@ export function todoLines(s: PlatformStatus | null, offerWorkEmailNote: string):
     const day = s.steps.invited_at ? invitedDdmm(s.steps.invited_at) : "";
     const addr = s.suggested_email ? ` ${s.suggested_email}` : "";
     lines.push(
-      `- Bạn đã được mời vào TD Games Platform${day ? ` (ngày ${day})` : ""}. Vui lòng trả lời mail này, cho TD Games biết địa chỉ email để tạo tài khoản${addr ? `, gợi ý:${addr}` : ""}.`,
+      `- Tạo Gmail${addr} rồi bấm nút "Điền email công việc" trong mail "Chào mừng bạn đến TD Games — bước đầu tiên" đã gửi tới email cá nhân của bạn${day ? ` ngày ${day}` : ""}. Không thấy mail (kể cả mục Spam/Quảng cáo) thì trả lời mail này để HR gửi lại.`,
     );
   } else {
     lines.push(

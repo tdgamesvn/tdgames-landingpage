@@ -1211,7 +1211,7 @@ function CandidateModal({
 
             <OfferSection app={app} onPatch={onPatch} />
 
-            <OnboardingSection app={app} onProgress={(onboarding) => onPatch({ onboarding })} />
+            <OnboardingSection key={app.id} app={app} onProgress={(onboarding) => onPatch({ onboarding })} />
 
             <CandidateMailSection
               appId={app.id}

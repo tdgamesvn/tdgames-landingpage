@@ -12,7 +12,7 @@ export type PlatformBridgeResult =
   | { ok: true; data: any }
   | { ok: false; error: string; status: number };
 
-export async function platformBridge(action: PlatformAction, body: object): Promise<PlatformBridgeResult> {
+export async function platformBridge(action: PlatformAction, body: object, timeoutMs = 15_000): Promise<PlatformBridgeResult> {
   const base = process.env.PLATFORM_FN_URL?.replace(/\/+$/, "");
   const secret = process.env.PLATFORM_HIRING_SECRET;
   if (!base || !secret) return { ok: false, error: "Chưa cấu hình kết nối Platform", status: 503 };
@@ -21,7 +21,7 @@ export async function platformBridge(action: PlatformAction, body: object): Prom
       method: "POST",
       headers: { "Content-Type": "application/json", "x-hiring-secret": secret },
       body: JSON.stringify({ action, ...body }),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const json = await res.json().catch(() => null);
     if (!res.ok) {

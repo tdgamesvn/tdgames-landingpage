@@ -7,9 +7,10 @@ import type { DraftInput } from "./hr-email-base.ts";
 
 export const ONBOARD_REMINDER_KEY = "hr_onboard_reminder_enabled";
 
-/** Công tắc riêng của mail nhắc (app_settings, mặc định tắt): chỉ `true` thật sự mới bật. */
+/** Công tắc riêng của mail nhắc (app_settings.value là TEXT, mặc định tắt): chỉ "true" (trim, không phân biệt hoa thường) hoặc boolean true mới bật. */
 export function isOnboardReminderEnabled(value: unknown): boolean {
-  return value === true;
+  if (value === true) return true;
+  return typeof value === "string" && value.trim().toLowerCase() === "true";
 }
 
 type OfferPart = Pick<OfferLetterData, "startTime" | "location" | "documents" | "documentsNote" | "schedule" | "workEmail">;

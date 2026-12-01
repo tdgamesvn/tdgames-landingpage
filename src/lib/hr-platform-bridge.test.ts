@@ -102,6 +102,10 @@ test("todoLines", () => {
   );
   assert.ok(a.includes("trungnq.tdgames@gmail.com") && a.includes("01/12") && a.includes("trả lời mail này"));
   assert.ok(!a.includes("http"));
+  assert.equal(
+    a,
+    '- Tạo Gmail trungnq.tdgames@gmail.com rồi bấm nút "Điền email công việc" trong mail "Chào mừng bạn đến TD Games — bước đầu tiên" đã gửi tới email cá nhân của bạn ngày 01/12. Không thấy mail (kể cả mục Spam/Quảng cáo) thì trả lời mail này để HR gửi lại.',
+  );
   assert.ok(a.startsWith("- "));
   const w = todoLines(st({ work_email: "a@tdgamestudio.com" }, { invited_at: "2026-12-01T00:00:00Z" }), "");
   assert.ok(w.includes("a@tdgamestudio.com") && w.includes("đặt mật khẩu"));

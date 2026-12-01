@@ -24,7 +24,7 @@ async function isJobLeader(ctx: HrContext, jobId: unknown): Promise<boolean> {
 
 /** Trạng thái Platform của hồ sơ đã mời (lỗi mạng → status null + câu lỗi, không làm hỏng cả payload). */
 async function loadPlatformState(appId: string, employeeId: string, startDate: string | null) {
-  const r = await platformBridge("hiring_status", { hiring_refs: [appId] });
+  const r = await platformBridge("hiring_status", { hiring_refs: [appId] }, 4_000);
   if (!r.ok) {
     const error = r.status === 503 ? "Chưa cấu hình kết nối Platform" : "Không kết nối được Platform — thử lại sau";
     return { status: null as PlatformStatus | null, error, start_mismatch: null as string | null };
@@ -84,7 +84,8 @@ async function buildPayload(ctx: HrContext, appId: string, jobLeader: boolean, i
   const platform = {
     employee_id: employeeId,
     invited_at: link?.invited_at ?? null,
-    status: state.status,
+    // Người không có quyền sửa không thấy email gợi ý / email công việc.
+    status: canEdit || !state.status ? state.status : { ...state.status, suggested_email: null, work_email: null },
     error: state.error,
     start_mismatch: state.start_mismatch,
     can_invite: canEdit && !employeeId,
