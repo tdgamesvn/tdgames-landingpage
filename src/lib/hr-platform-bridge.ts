@@ -132,7 +132,7 @@ export function todoLines(s: PlatformStatus | null, offerWorkEmailNote: string):
     );
   } else {
     lines.push(
-      `- Tài khoản công việc của bạn: ${s.work_email}. Vui lòng đặt mật khẩu, cập nhật hồ sơ và đọc nội quy trên TD Games Platform.`,
+      `- Mở mail mời vào TD Games Platform trong hộp ${s.work_email}: đặt mật khẩu, điền hồ sơ, đọc nội quy, kết nối Discord. Link hết hạn thì trả lời mail này để HR gửi lại.`,
     );
   }
   return lines.join("\n");

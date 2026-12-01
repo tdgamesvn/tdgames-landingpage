@@ -108,7 +108,11 @@ test("todoLines", () => {
   );
   assert.ok(a.startsWith("- "));
   const w = todoLines(st({ work_email: "a@tdgamestudio.com" }, { invited_at: "2026-12-01T00:00:00Z" }), "");
-  assert.ok(w.includes("a@tdgamestudio.com") && w.includes("đặt mật khẩu"));
+  assert.equal(
+    w,
+    "- Mở mail mời vào TD Games Platform trong hộp a@tdgamestudio.com: đặt mật khẩu, điền hồ sơ, đọc nội quy, kết nối Discord. Link hết hạn thì trả lời mail này để HR gửi lại.",
+  );
+  assert.ok(!w.includes("http"));
   const done = st({ work_email: "a@b.c" }, { rules_done_at: "2026-12-02T00:00:00Z" });
   assert.ok(todoLines(done, "").includes("✅"));
   assert.equal(isPlatformReady(done), true);
