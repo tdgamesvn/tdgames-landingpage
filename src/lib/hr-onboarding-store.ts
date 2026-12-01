@@ -273,3 +273,27 @@ export async function loadPlatformLinks(appIds: string[]): Promise<Map<string, s
   );
   return out;
 }
+
+/** Liên kết Platform của 1 hồ sơ (null = chưa có dòng onboard). invited_at giữ lại làm dấu vết kể cả sau khi huỷ. */
+export async function loadPlatformLink(appId: string): Promise<{ employee_id: string | null; invited_at: string | null } | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("hr_onboarding")
+    .select("platform_employee_id, platform_invited_at")
+    .eq("application_id", appId)
+    .maybeSingle();
+  if (error) throw new Error(`loadPlatformLink: ${error.message}`);
+  if (!data) return null;
+  return {
+    employee_id: typeof data.platform_employee_id === "string" ? data.platform_employee_id : null,
+    invited_at: typeof data.platform_invited_at === "string" ? data.platform_invited_at : null,
+  };
+}
+
+/** Xoá mã nhân viên Platform sau khi huỷ lời mời (giữ platform_invited_at làm dấu vết). */
+export async function clearPlatformEmployee(appId: string): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("hr_onboarding")
+    .update({ platform_employee_id: null })
+    .eq("application_id", appId);
+  if (error) throw new Error(`clearPlatformEmployee: ${error.message}`);
+}

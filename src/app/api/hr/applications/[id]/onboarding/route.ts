@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
 import { requireHrUser, loadScopedApplication, loadScope, type HrContext } from "@/lib/hr-session";
 import { canTickItem, isOnboardingEligible, onboardingProgress, setItemDone } from "@/lib/hr-onboarding";
-import { ensureOnboarding, updateOnboardingItems, type OnboardingRow } from "@/lib/hr-onboarding-store";
+import { ensureOnboarding, loadPlatformLink, updateOnboardingItems, type OnboardingRow } from "@/lib/hr-onboarding-store";
 import { applyStartDateChange, effectiveStartDate } from "@/lib/referral-store";
-import { isValidDate } from "@/lib/offer-letter";
-import { readJsonBody } from "@/lib/offer-letter-store";
+import { formatDateVi, isValidDate } from "@/lib/offer-letter";
+import { loadOfferLetterForApp, readJsonBody } from "@/lib/offer-letter-store";
+import { probationEndFrom, type PlatformStatus } from "@/lib/hr-platform-bridge";
+import { platformBridge } from "@/lib/platform-bridge-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const COLUMNS = "id, job_id, offer_status, work_type";
+const COLUMNS = "id, job_id, email, offer_status, work_type";
 const FORBIDDEN = "Bạn không có quyền làm việc này";
 
 async function isJobLeader(ctx: HrContext, jobId: unknown): Promise<boolean> {
@@ -20,15 +22,77 @@ async function isJobLeader(ctx: HrContext, jobId: unknown): Promise<boolean> {
   return scope.leaderJobIds.includes(String(jobId));
 }
 
-async function buildPayload(ctx: HrContext, appId: string, jobLeader: boolean, row: OnboardingRow) {
+/** Trạng thái Platform của hồ sơ đã mời (lỗi mạng → status null + câu lỗi, không làm hỏng cả payload). */
+async function loadPlatformState(appId: string, employeeId: string, startDate: string | null) {
+  const r = await platformBridge("hiring_status", { hiring_refs: [appId] });
+  if (!r.ok) {
+    const error = r.status === 503 ? "Chưa cấu hình kết nối Platform" : "Không kết nối được Platform — thử lại sau";
+    return { status: null as PlatformStatus | null, error, start_mismatch: null as string | null };
+  }
+  const items: PlatformStatus[] = Array.isArray(r.data?.items) ? r.data.items : [];
+  const status = items.find((x) => x.employee_id === employeeId) ?? items[0] ?? null;
+  const pDate = status?.start_date ?? null;
+  const start_mismatch = pDate && isValidDate(pDate) && pDate !== startDate ? formatDateVi(pDate) : null;
+  return { status, error: null as string | null, start_mismatch };
+}
+
+async function buildPayload(ctx: HrContext, appId: string, jobLeader: boolean, initialRow: OnboardingRow, appEmail: string | null) {
   const start = await effectiveStartDate(appId);
   const canEdit = ctx.role === "boss" || ctx.perms.has("onboard.edit");
+  let row = initialRow;
+
+  const link = await loadPlatformLink(appId);
+  const employeeId = link?.employee_id ?? null;
+  let state: { status: PlatformStatus | null; error: string | null; start_mismatch: string | null } = {
+    status: null,
+    error: null,
+    start_mismatch: null,
+  };
+  if (employeeId) {
+    state = await loadPlatformState(appId, employeeId, start.date);
+    // Platform đã có email công việc → tự tích mục "accounts" (nếu còn trong checklist và chưa tích).
+    const accounts = row.items.find((x) => x.id === "accounts");
+    if (state.status?.steps.work_email_at && accounts && accounts.done_at === null) {
+      const nowIso = new Date().toISOString();
+      const res = await updateOnboardingItems(appId, (items) => {
+        const cur = items.find((x) => x.id === "accounts");
+        if (!cur) return null;
+        if (cur.done_at !== null) return items;
+        return items.map((x) =>
+          x.id === "accounts" ? { ...x, done_at: nowIso, done_by_user_id: null, done_by_name: "Platform" } : x,
+        );
+      });
+      if (typeof res === "object") row = res;
+      else row = await ensureOnboarding(appId);
+    }
+  }
+
+  let defaults = { position: "", level: "", probation_end: "", personal_email: appEmail ?? "" };
+  if (canEdit && !employeeId) {
+    const { data } = await loadOfferLetterForApp(appId);
+    defaults = {
+      position: data.jobTitle,
+      level: "",
+      probation_end: start.date ? probationEndFrom(start.date, data.probationNote, "") : "",
+      personal_email: appEmail ?? "",
+    };
+  }
+  const platform = {
+    employee_id: employeeId,
+    invited_at: link?.invited_at ?? null,
+    status: state.status,
+    error: state.error,
+    start_mismatch: state.start_mismatch,
+    can_invite: canEdit && !employeeId,
+    offer_defaults: defaults,
+  };
   return {
     eligible: true as const,
     start: { date: start.date, confirmed: start.confirmed },
     items: row.items,
     progress: onboardingProgress(row.items),
     reminded: row.reminded,
+    platform,
     can: {
       edit: canEdit,
       tickIds: row.items
@@ -48,11 +112,17 @@ export async function GET(request: Request, { params }: Ctx) {
     const app = await loadScopedApplication(ctx, id, COLUMNS);
     if (!app) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!isOnboardingEligible({ offer_status: (app.offer_status as string | null) ?? null, work_type: (app.work_type as string | null) ?? null })) {
+      // Không còn eligible nhưng đã mời Platform → vẫn cho huỷ lời mời.
+      const link = await loadPlatformLink(id);
+      if (link?.employee_id) {
+        const canEdit = ctx.role === "boss" || ctx.perms.has("onboard.edit");
+        return NextResponse.json({ eligible: false, platform: { employee_id: link.employee_id, can_cancel: canEdit } });
+      }
       return NextResponse.json({ eligible: false });
     }
     const jobLeader = await isJobLeader(ctx, app.job_id);
     const row = await ensureOnboarding(id);
-    return NextResponse.json(await buildPayload(ctx, id, jobLeader, row));
+    return NextResponse.json(await buildPayload(ctx, id, jobLeader, row, (app.email as string | null) ?? null));
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Không đọc được onboard" }, { status: 500 });
   }
@@ -111,7 +181,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
       }
     }
     const row = await ensureOnboarding(id);
-    return NextResponse.json(await buildPayload(ctx, id, jobLeader, row));
+    return NextResponse.json(await buildPayload(ctx, id, jobLeader, row, (app.email as string | null) ?? null));
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Không cập nhật được onboard" }, { status: 500 });
   }
