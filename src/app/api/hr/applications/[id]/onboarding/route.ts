@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireHrUser, loadScopedApplication, loadScope, type HrContext } from "@/lib/hr-session";
 import { canTickItem, isOnboardingEligible, onboardingProgress, setItemDone } from "@/lib/hr-onboarding";
-import { ensureOnboarding, loadPlatformLink, updateOnboardingItems, type OnboardingRow } from "@/lib/hr-onboarding-store";
+import { ensureOnboarding, loadPlatformLink, markReminded, updateOnboardingItems, type OnboardingRow } from "@/lib/hr-onboarding-store";
 import { applyStartDateChange, effectiveStartDate } from "@/lib/referral-store";
 import { formatDateVi, isValidDate } from "@/lib/offer-letter";
 import { loadOfferLetterForApp, readJsonBody } from "@/lib/offer-letter-store";
@@ -52,7 +52,7 @@ async function buildPayload(ctx: HrContext, appId: string, jobLeader: boolean, i
     state = await loadPlatformState(appId, employeeId, start.date);
     // Platform đã có email công việc → tự tích mục "accounts" (nếu còn trong checklist và chưa tích).
     const accounts = row.items.find((x) => x.id === "accounts");
-    if (state.status?.steps.work_email_at && accounts && accounts.done_at === null) {
+    if (state.status?.steps.work_email_at && accounts && accounts.done_at === null && !row.reminded.accounts_auto) {
       const nowIso = new Date().toISOString();
       const res = await updateOnboardingItems(appId, (items) => {
         const cur = items.find((x) => x.id === "accounts");
@@ -62,12 +62,16 @@ async function buildPayload(ctx: HrContext, appId: string, jobLeader: boolean, i
           x.id === "accounts" ? { ...x, done_at: nowIso, done_by_user_id: null, done_by_name: "Platform" } : x,
         );
       });
-      if (typeof res === "object") row = res;
-      else row = await ensureOnboarding(appId);
+      if (typeof res === "object") {
+        // Đánh dấu đã tự tích 1 lần: người bỏ tích sau đó thì không bị tích lại.
+        await markReminded(appId, "accounts_auto", state.status.start_date ?? start.date ?? "").catch(() => {});
+      }
+      row = await ensureOnboarding(appId);
     }
   }
 
-  let defaults = { position: "", level: "", probation_end: "", personal_email: appEmail ?? "" };
+  // Chỉ người có quyền mời mới nhận gợi ý (kèm email cá nhân ứng viên); leader/viewer → null.
+  let defaults: { position: string; level: string; probation_end: string; personal_email: string } | null = null;
   if (canEdit && !employeeId) {
     const { data } = await loadOfferLetterForApp(appId);
     defaults = {

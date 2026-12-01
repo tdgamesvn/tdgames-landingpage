@@ -14,6 +14,8 @@ export type OnboardItem = OnboardTemplateItem & {
 export type OnboardReminded = Partial<Record<OnboardStage, { at: string; for_date: string }>> & {
   /** Dấu đã gửi lời mời sang Platform (không phải mốc nhắc checklist). */
   platform_invite?: { at: string; for_date: string };
+  /** Dấu đã tự tích mục "accounts" từ Platform (chỉ 1 lần mỗi hồ sơ, để người bỏ tích thì giữ nguyên). */
+  accounts_auto?: { at: string; for_date: string };
 };
 
 /** jsonb reminded từ DB → OnboardReminded (chỉ giữ mốc hợp lệ + platform_invite). */
@@ -21,7 +23,7 @@ export function parseReminded(v: unknown): OnboardReminded {
   const out: OnboardReminded = {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return out;
   const r = v as Record<string, unknown>;
-  for (const k of [...ONBOARD_STAGES, "platform_invite"] as const) {
+  for (const k of [...ONBOARD_STAGES, "platform_invite", "accounts_auto"] as const) {
     const e = r[k];
     if (!e || typeof e !== "object") continue;
     const at = (e as Record<string, unknown>).at;

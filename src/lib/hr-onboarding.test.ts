@@ -129,3 +129,10 @@ test("parseReminded: giữ platform_invite + mốc cũ, bỏ khoá rác / giá t
   assert.deepEqual(parseReminded(null), {});
   assert.deepEqual(parseReminded([1]), {});
 });
+
+test("parseReminded: giữ accounts_auto hợp lệ, bỏ khi sai kiểu", () => {
+  assert.deepEqual(parseReminded({ accounts_auto: { at: "2026-12-02T01:00:00Z", for_date: "2026-12-07" } }), {
+    accounts_auto: { at: "2026-12-02T01:00:00Z", for_date: "2026-12-07" },
+  });
+  assert.deepEqual(parseReminded({ accounts_auto: { at: 5, for_date: "x" } }), {});
+});

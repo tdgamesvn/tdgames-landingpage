@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const COLUMNS = "id, job_id, full_name, offer_status, work_type";
+const COLUMNS = "id, job_id, full_name, email, offer_status, work_type";
 const FORBIDDEN = "Bạn không có quyền làm việc này";
 const BAD = "Dữ liệu không hợp lệ";
 const SERVER_ERROR = "Không xử lý được yêu cầu — thử lại sau";
@@ -35,15 +35,12 @@ export async function POST(request: Request, { params }: Ctx) {
   const rec = b as Record<string, unknown>;
   const str = (v: unknown, max: number) => (typeof v === "string" && v.trim().length > 0 && v.length <= max ? v.trim() : null);
   const department_id = str(rec.department_id, 64);
-  const personal_email = str(rec.personal_email, 200);
+  const bodyEmail = str(rec.personal_email, 200);
   const position = str(rec.position, 200);
   const level = typeof rec.level === "string" && rec.level.length <= 100 ? rec.level.trim() : null;
   const start_date = typeof rec.start_date === "string" && isValidDate(rec.start_date) ? rec.start_date : null;
   const probation_end = typeof rec.probation_end === "string" && isValidDate(rec.probation_end) ? rec.probation_end : null;
   if (!department_id || !UUID.test(department_id)) return NextResponse.json({ error: "Chưa chọn phòng ban" }, { status: 400 });
-  if (!personal_email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personal_email)) {
-    return NextResponse.json({ error: "Email cá nhân không hợp lệ" }, { status: 400 });
-  }
   if (!position) return NextResponse.json({ error: "Chưa nhập vị trí" }, { status: 400 });
   if (level === null) return NextResponse.json({ error: BAD }, { status: 400 });
   if (!start_date) return NextResponse.json({ error: "Ngày đi làm không hợp lệ" }, { status: 400 });
@@ -54,6 +51,13 @@ export async function POST(request: Request, { params }: Ctx) {
     if (!app) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!isOnboardingEligible({ offer_status: (app.offer_status as string | null) ?? null, work_type: (app.work_type as string | null) ?? null })) {
       return NextResponse.json({ error: "Hồ sơ chưa nhận offer" }, { status: 409 });
+    }
+
+    // Email cá nhân: lấy từ hồ sơ (email ứng viên nộp); chỉ Sếp được ghi đè bằng giá trị trong body.
+    const appEmail = typeof app.email === "string" ? app.email.trim() : "";
+    const personal_email = ctx.role === "boss" && bodyEmail ? bodyEmail : appEmail;
+    if (!personal_email || personal_email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personal_email)) {
+      return NextResponse.json({ error: "Email cá nhân không hợp lệ" }, { status: 400 });
     }
 
     // Lương lấy từ thư mời đã duyệt (server-side), chỉ gửi sang Platform; không trả về trình duyệt.
@@ -128,7 +132,14 @@ export async function DELETE(request: Request, { params }: Ctx) {
     const link = await loadPlatformLink(id);
     if (!link?.employee_id) return NextResponse.json({ error: "Hồ sơ chưa được mời vào Platform" }, { status: 409 });
     const r = await platformBridge("hiring_cancel", { hiring_ref: id });
-    if (!r.ok) return platformErrorResponse(r);
+    if (!r.ok) {
+      if (r.status === 404) {
+        // Platform không còn nhân sự này → gỡ liên kết cục bộ để không kẹt.
+        await clearPlatformEmployee(id);
+        return NextResponse.json({ ok: true, note: "Platform không còn nhân sự này — đã gỡ liên kết" });
+      }
+      return platformErrorResponse(r);
+    }
     await clearPlatformEmployee(id);
     return NextResponse.json({ ok: true });
   } catch {

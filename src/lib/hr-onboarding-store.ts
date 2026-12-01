@@ -170,7 +170,7 @@ export async function updateOnboardingItems(
 }
 
 /** Ghi dấu đã nhắc mốc `key` (hoặc gửi lời mời Platform) cho ngày đi làm `forDate` (đọc–ghi; cron chạy tuần tự nên không khoá). */
-export async function markReminded(appId: string, key: OnboardStage | "platform_invite", forDate: string): Promise<void> {
+export async function markReminded(appId: string, key: OnboardStage | "platform_invite" | "accounts_auto", forDate: string): Promise<void> {
   const row = await ensureOnboarding(appId);
   const now = new Date().toISOString();
   const reminded: OnboardReminded = { ...row.reminded, [key]: { at: now, for_date: forDate } };
