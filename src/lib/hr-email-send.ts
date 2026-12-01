@@ -115,7 +115,7 @@ export async function resolveCcForApplication(
   }));
   const r = resolveCc(cfg, kind, staff, { assigneeId: app.assigneeId, jobLeaderId, senderEmail: sender?.email ?? "" });
   if (isOfferFamilyKind(kind)) {
-    const senderUser = (sender?.id && staff.find((u) => u.id === sender.id)) || null;
+    const senderUser = (sender?.id && staff.find((u) => u.id === sender.id && !u.disabled)) || null;
     const contact = offerContactUser(senderUser, staff);
     const accountants = staff.filter((u) => u.role === "accountant" && !u.disabled);
     return {

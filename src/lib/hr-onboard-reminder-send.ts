@@ -85,12 +85,9 @@ export async function sendOnboardReminder(appId: string, startDate: string, toda
 
     const cfg = getHrEmailConfig(process.env);
     const senderId = (offerMail.data?.sent_by_user_id as string | null | undefined) ?? null;
-    let sender: { id: string | null; email: string } | null = null;
-    if (senderId) {
-      const { data: u, error: uErr } = await supabase.from("hr_users").select("id, email").eq("id", senderId).maybeSingle();
-      if (uErr) throw new Error(`sender: ${uErr.message}`);
-      if (u) sender = { id: String(u.id), email: String(u.email) };
-    }
+    // Cron không có người gửi thật: chỉ chọn người liên hệ theo id (email "" → không bị loại khỏi CC).
+    // Người gửi offer đã khoá/không còn → resolveCcForApplication bỏ qua, rơi về Kế toán.
+    const sender = senderId ? { id: senderId, email: "" } : null;
     const resolved = await resolveCcForApplication(cfg, "onboard_reminder", sender, {
       jobId,
       assigneeId: (app.assignee_user_id as string | null) ?? null,
