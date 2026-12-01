@@ -21,6 +21,7 @@ export const CANDIDATE_EMAIL_KINDS = [
   "freelance_received",
   "freelance_not_open",
   "offer_declined",
+  "onboard_reminder",
 ] as const;
 
 export type CandidateEmailKind = (typeof CANDIDATE_EMAIL_KINDS)[number];
@@ -39,13 +40,14 @@ export const KIND_LABEL: Record<CandidateEmailKind, string> = {
   freelance_received: "Cảm ơn ứng tuyển — Freelancer (job có nhận)",
   freelance_not_open: "Cảm ơn ứng tuyển — Freelancer (job chưa nhận)",
   offer_declined: "Xác nhận từ chối offer",
+  onboard_reminder: "Nhắc lịch đi làm",
 };
 
 /**
  * Mail thuộc luồng offer (sếp chốt 2026-10-29: chỉ Kế toán + Sếp): quyền `emails.send_offer`, ẩn với người
  * không có quyền, CC hiring@ + Kế toán + Sếp, From/Reply-To theo người liên hệ offer.
  */
-export const OFFER_FAMILY_KINDS: readonly CandidateEmailKind[] = ["offer", "offer_declined"];
+export const OFFER_FAMILY_KINDS: readonly CandidateEmailKind[] = ["offer", "offer_declined", "onboard_reminder"];
 
 /** Mail "Xác nhận từ chối offer" chỉ gửi khi Kết quả offer = Từ chối (tránh báo nhầm "thư mời hết hiệu lực"). */
 export const OFFER_DECLINED_ONLY = "Chỉ gửi mail này khi Kết quả offer là “Từ chối”";
@@ -60,6 +62,7 @@ export const SYSTEM_ONLY_EMAIL_KINDS: readonly CandidateEmailKind[] = [
   "duplicate_rejection",
   "freelance_received",
   "freelance_not_open",
+  "onboard_reminder",
 ];
 
 export function isSystemOnlyKind(kind: CandidateEmailKind): boolean {
@@ -125,6 +128,19 @@ export type DraftInput = {
   } | null;
   /** Mail duplicate_rejection: ngày đã định dạng dd/mm/yyyy; `referrerName` null → không nhắc người giới thiệu. */
   duplicate?: { prevAppliedAt: string; reapplyFrom: string; referrerName: string | null } | null;
+  /**
+   * Mail onboard_reminder: các chuỗi đã dựng sẵn (`buildReminderVars` trong hr-onboard-reminder.ts).
+   * Không bao giờ chứa link/token hay lương.
+   */
+  reminder?: {
+    thuNgay: string;
+    start: string;
+    location: string;
+    todo: string;
+    documents: string;
+    schedule: string;
+    contact: string;
+  } | null;
 };
 
 /** Trắc nghiệm MBTI gửi ứng viên trước buổi PV (sếp chọn, 2026-10-26). */

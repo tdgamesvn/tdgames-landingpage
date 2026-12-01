@@ -154,7 +154,7 @@ export async function GET(request: Request, { params }: Ctx) {
   let replyTo: string[];
   let support: DraftInput["support"];
   try {
-    const r = await resolveCcForApplication(cfg, kind, auth.ctx, {
+    const r = await resolveCcForApplication(cfg, kind, auth.ctx.user, {
       jobId: (app.job_id as string | null) ?? null,
       assigneeId: (app.assignee_user_id as string | null) ?? null,
     });

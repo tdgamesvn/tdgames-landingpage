@@ -167,7 +167,7 @@ for (const offer of [null, undefined, { startDate: "" }, { startDate: "01/12" },
   cases.push({ kind: "offer", candidateName: "A", jobTitle: "Dev", offer });
 }
 // Loại mới (2026-10-30) không có bản cũ để đối chiếu — test riêng ở cuối file.
-const NEW_KINDS: readonly string[] = ["on_hold", "position_filled", "duplicate_rejection", "freelance_received", "freelance_not_open", "offer_declined"];
+const NEW_KINDS: readonly string[] = ["on_hold", "position_filled", "duplicate_rejection", "freelance_received", "freelance_not_open", "offer_declined", "onboard_reminder"];
 for (const kind of CANDIDATE_EMAIL_KINDS.filter((k) => !NEW_KINDS.includes(k))) {
   cases.push({ kind, candidateName: "  ", jobTitle: "" });
 }
@@ -251,7 +251,7 @@ test("SAMPLE_DRAFT_INPUT: render sạch, không còn biến chưa thay", () => {
     assert.doesNotMatch(d.subject + d.text, /\{[a-z_]+\}/, k);
     assert.match(d.text, /Nguyễn Văn A/);
   }
-  assert.equal(Object.keys(templateVars(SAMPLE_DRAFT_INPUT("offer"))).length, 23); // +doan_bai_test (2026-11-07)
+  assert.equal(Object.keys(templateVars(SAMPLE_DRAFT_INPUT("offer"))).length, 27); // +doan_bai_test (2026-11-07), +4 biến nhắc lịch đi làm (2026-12-01)
 });
 
 test("validate: biến viết gần đúng bị từ chối, ngoặc lẻ vẫn được", () => {
@@ -471,4 +471,22 @@ test("offer_declined: nhãn, gửi tay, thuộc nhóm offer, mẫu mặc định
   assert.match(r.text, /Chào Tài/);
   assert.match(r.text, /không còn hiệu lực/);
   assert.ok(!/\d{1,3}(\.\d{3}){2}/.test(r.text));
+});
+
+test("onboard_reminder: nhóm offer, chỉ hệ thống gửi, mẫu mặc định hợp lệ + render hết biến", async () => {
+  const { isOfferFamilyKind } = await import("./hr-email-base.ts");
+  assert.equal(KIND_LABEL.onboard_reminder, "Nhắc lịch đi làm");
+  assert.equal(isOfferFamilyKind("onboard_reminder"), true);
+  assert.equal(isSystemOnlyKind("onboard_reminder"), true);
+  const t = DEFAULT_TEMPLATES.onboard_reminder;
+  assert.equal(t.subject, "[TD Games] Hẹn gặp bạn {thu_ngay} — {vi_tri}");
+  assert.equal(validateTemplate("onboard_reminder", t.subject, t.body), null);
+  const r = renderTemplate(t, templateVars(SAMPLE_DRAFT_INPUT("onboard_reminder")));
+  assert.ok(!/[{}]/.test(r.subject + r.text), "còn biến chưa thay");
+  assert.match(r.subject, /Hẹn gặp bạn ngày mai \(Thứ Ba 01\/12\) — 2D Game Artist/);
+  assert.match(r.text, /rất mong được gặp bạn lúc 8:45, Thứ Ba 01\/12\/2026 tại Văn phòng TD Games/);
+  assert.ok(!/https?:\/\//.test(r.text) || /tdgamestudio\.com/.test(r.text));
+  // Không có dữ liệu nhắc → mẫu vẫn không vỡ.
+  const bare = renderTemplate(t, templateVars({ kind: "onboard_reminder", candidateName: "", jobTitle: "" }));
+  assert.ok(!/[{}]/.test(bare.subject + bare.text));
 });

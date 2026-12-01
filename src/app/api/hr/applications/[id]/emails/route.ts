@@ -113,7 +113,7 @@ export async function POST(request: Request, { params }: Ctx) {
   // CC: server tính; client chỉ được bớt người (tập con của ccPreview), địa chỉ lạ bị bỏ im lặng.
   let resolved: Awaited<ReturnType<typeof resolveCcForApplication>>;
   try {
-    resolved = await resolveCcForApplication(cfg, kind, ctx, {
+    resolved = await resolveCcForApplication(cfg, kind, ctx.user, {
       jobId: (app.job_id as string | null) ?? null,
       assigneeId: (app.assignee_user_id as string | null) ?? null,
     });
@@ -127,7 +127,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const keep = (list: string[]) => (wanted ? list.filter((e) => wanted.has(e) || resolved.fixed.includes(e)) : list);
   const cc = keep(resolved.cc);
 
-  const sent = await deliverCandidateEmail(cfg, ctx, {
+  const sent = await deliverCandidateEmail(cfg, { id: ctx.user.id, name: ctx.user.displayName }, {
     applicationId: id,
     kind,
     candidateEmail: appEmail as string,

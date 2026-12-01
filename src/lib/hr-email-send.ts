@@ -10,10 +10,9 @@ import {
   type CandidateEmailKind,
   type HrEmailConfig,
 } from "./hr-email";
-import { offerContactUser } from "./hr-email-templates";
+import { offerContact, offerContactUser } from "./hr-email-templates";
 import { isOfferFamilyKind } from "./hr-email-base";
 import { getSupabaseAdmin } from "./supabase-admin";
-import type { HrContext } from "./hr-session";
 import type { HrRole } from "./hr-permissions";
 
 /** Gửi 1 mail qua Resend REST API. Không throw — trả `{ error }` để route báo lại HR. */
@@ -78,11 +77,12 @@ export async function sendStaffEmail(
  * From hiển thị tên người support.
  * Mail offer (sếp chốt 2026-10-29 — luồng offer chỉ Kế toán + Sếp): không CC người support; ứng viên trả lời
  * → người liên hệ offer + mọi Kế toán + hiring@; From/chữ ký = người liên hệ offer (như `offerContact`).
+ * `sender` = người đăng nhập đang gửi; cron (không có người) truyền null → mail offer-family lấy Kế toán.
  */
 export async function resolveCcForApplication(
   cfg: HrEmailConfig,
   kind: CandidateEmailKind,
-  ctx: HrContext,
+  sender: { id: string | null; email: string } | null,
   app: { jobId: string | null; assigneeId: string | null },
 ): Promise<{
   cc: string[];
@@ -92,6 +92,8 @@ export async function resolveCcForApplication(
   from: string;
   /** Người support (đang hoạt động) — ký tên cuối mail. */
   support: { name: string; phone: string | null } | null;
+  /** Dòng "tên · SĐT · email" của người liên hệ offer (chỉ mail offer-family; loại khác ""). */
+  contactText: string;
 }> {
   const supabase = getSupabaseAdmin();
   const { data: users, error } = await supabase.from("hr_users").select("id, email, role, disabled, display_name, phone, created_at");
@@ -111,16 +113,17 @@ export async function resolveCcForApplication(
     phone: (u.phone as string | null) ?? null,
     created_at: (u.created_at as string | null) ?? null,
   }));
-  const r = resolveCc(cfg, kind, staff, { assigneeId: app.assigneeId, jobLeaderId, senderEmail: ctx.user.email });
+  const r = resolveCc(cfg, kind, staff, { assigneeId: app.assigneeId, jobLeaderId, senderEmail: sender?.email ?? "" });
   if (isOfferFamilyKind(kind)) {
-    const sender = staff.find((u) => u.id === ctx.user.id) ?? null;
-    const contact = offerContactUser(sender, staff);
+    const senderUser = (sender?.id && staff.find((u) => u.id === sender.id)) || null;
+    const contact = offerContactUser(senderUser, staff);
     const accountants = staff.filter((u) => u.role === "accountant" && !u.disabled);
     return {
       ...r,
       replyTo: replyToFor(cfg, contact ? [contact, ...accountants] : accountants),
       from: fromFor(cfg, contact?.display_name || null),
       support: contact?.display_name ? { name: contact.display_name, phone: contact.phone } : null,
+      contactText: offerContact(senderUser, staff),
     };
   }
   const assignee = app.assigneeId ? staff.find((u) => u.id === app.assigneeId) ?? null : null;
@@ -129,6 +132,7 @@ export async function resolveCcForApplication(
     replyTo: replyToFor(cfg, assignee),
     from: fromFor(cfg, assignee && !assignee.disabled ? assignee.display_name : null),
     support: assignee && !assignee.disabled && assignee.display_name ? { name: assignee.display_name, phone: assignee.phone } : null,
+    contactText: "",
   };
 }
 
@@ -136,12 +140,13 @@ export async function resolveCcForApplication(
  * Gửi 1 mail ứng viên đã soạn xong + ghi lịch sử `candidate_emails` (dùng chung cho gửi tay từ hồ sơ và
  * "Báo đã tuyển đủ" hàng loạt). Người nhận do server quyết (test → hộp nội bộ); CC/From/Reply-To lấy từ
  * `resolveCcForApplication` (người gọi có thể đã lọc CC). Không throw.
+ * `by` = người gửi ghi vào lịch sử; cron (không có người đăng nhập) truyền `id: null`.
  * - `{ error }`: gửi thất bại (chưa có gì đi).
  * - `{ row, warning? }`: đã gửi; lỗi ghi lịch sử chỉ thành `warning` (đừng báo "thất bại" → HR gửi lại → trùng).
  */
 export async function deliverCandidateEmail(
   cfg: HrEmailConfig,
-  ctx: HrContext,
+  by: { id: string | null; name: string },
   m: {
     applicationId: string;
     kind: CandidateEmailKind;
@@ -185,8 +190,8 @@ export async function deliverCandidateEmail(
       body_text: m.text,
       body_html: html,
       resend_id: sent.id,
-      sent_by: ctx.user.displayName,
-      sent_by_user_id: ctx.user.id,
+      sent_by: by.name,
+      sent_by_user_id: by.id,
       // Chỉ ghi cột khi có file (mail loại khác không phụ thuộc cột mới).
       ...(m.attachment ? { attachments: [m.attachment.record] } : {}),
     })

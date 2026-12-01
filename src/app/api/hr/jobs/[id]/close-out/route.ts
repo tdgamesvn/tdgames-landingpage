@@ -157,7 +157,7 @@ export async function POST(request: Request, { params }: Ctx) {
       if (sentAny) await sleep(CLOSE_OUT_GAP_MS);
       sentAny = true;
       try {
-        const resolved = await resolveCcForApplication(cfg, "position_filled", ctx, {
+        const resolved = await resolveCcForApplication(cfg, "position_filled", ctx.user, {
           jobId: app.job_id,
           assigneeId: app.assignee_user_id ?? null,
         });
@@ -165,7 +165,7 @@ export async function POST(request: Request, { params }: Ctx) {
           { kind: "position_filled", candidateName: name, jobTitle: job.title, support: resolved.support },
           template,
         );
-        const sent = await deliverCandidateEmail(cfg, ctx, {
+        const sent = await deliverCandidateEmail(cfg, { id: ctx.user.id, name: ctx.user.displayName }, {
           applicationId: app.id,
           kind: "position_filled",
           candidateEmail: app.email as string,

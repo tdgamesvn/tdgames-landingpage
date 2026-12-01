@@ -40,6 +40,10 @@ export const KIND_VARS: Record<CandidateEmailKind, string[]> = {
   freelance_received: [...COMMON_VARS],
   freelance_not_open: [...COMMON_VARS],
   offer_declined: [...COMMON_VARS],
+  onboard_reminder: [
+    ...COMMON_VARS,
+    "thu_ngay", "ngay_bat_dau", "dia_diem", "viec_can_lam", "giay_to", "lich_ngay_dau", "nguoi_lien_he",
+  ],
 };
 
 /** Biến còn hợp lệ (mẫu cũ không lỗi) nhưng không gợi ý chèn trong tab Mẫu mail. */
@@ -68,6 +72,10 @@ export const VAR_HELP: Record<string, string> = {
   han_phan_hoi: "Hạn TD Games phản hồi = ngày gửi + 14 ngày, vd “Thứ Sáu 13/11/2026”",
   ngay_ung_tuyen_truoc: "Ngày ứng viên nộp hồ sơ lần trước cho vị trí này, vd “02/09/2026”",
   ngay_duoc_nop_lai: "Ngày được ứng tuyển lại vị trí này (6 tháng sau kết quả lần trước)",
+  thu_ngay: "Thứ + ngày đi làm, vd “Thứ Hai 07/12”; gửi hôm trước ngày đi làm → “ngày mai (Thứ Hai 07/12)”",
+  viec_can_lam: "Việc cần làm trước ngày đi làm, theo tiến độ trên TD Games Platform (không chứa link)",
+  giay_to: "Giấy tờ cần chuẩn bị trong thư mời (“Không có” nếu thư không ghi)",
+  lich_ngay_dau: "Lịch trình ngày đầu trong thư mời, mỗi dòng “giờ nội dung” (trống nếu thư không có)",
   cau_gioi_thieu: "Câu “Lần trước bạn ứng tuyển qua giới thiệu của …” (trống nếu không qua giới thiệu)",
 };
 
@@ -183,6 +191,19 @@ export const DEFAULT_TEMPLATES: Record<CandidateEmailKind, EmailTemplate> = {
       "{chu_ky}",
     ].join("\n\n"),
   },
+  onboard_reminder: {
+    subject: "[TD Games] Hẹn gặp bạn {thu_ngay} — {vi_tri}",
+    body: [
+      "Chào {ten_ung_vien},",
+      "TD Games rất mong được gặp bạn lúc {ngay_bat_dau} tại {dia_diem}.",
+      "Để ngày đầu suôn sẻ, bạn hoàn tất giúp trước khi đến:\n{viec_can_lam}",
+      "Giấy tờ cần chuẩn bị: {giay_to}",
+      "Lịch ngày đầu:\n{lich_ngay_dau}",
+      "Nếu cần hỗ trợ, bạn liên hệ: {nguoi_lien_he}",
+      "Hẹn gặp bạn!",
+      "{chu_ky}",
+    ].join("\n\n"),
+  },
   duplicate_rejection: {
     subject: "Thông tin hồ sơ ứng tuyển — {vi_tri} | TD Games",
     body: [
@@ -250,6 +271,22 @@ export function templateVars(input: DraftInput): Record<string, string> {
       ? `Lần trước bạn ứng tuyển qua giới thiệu của ${input.duplicate.referrerName.trim()}.`
       : "",
     ...offerVars(input),
+    ...reminderVars(input),
+  };
+}
+
+function reminderVars(input: DraftInput): Record<string, string> {
+  const r = input.reminder ?? null;
+  const v = (s: string | undefined) => s?.trim() || "…";
+  return {
+    thu_ngay: v(r?.thuNgay),
+    // Có `reminder` thì ưu tiên giờ + ngày của lời nhắc (offerVars cũng đặt ngay_bat_dau từ `offer`).
+    ...(r?.start?.trim() ? { ngay_bat_dau: r.start.trim() } : {}),
+    ...(r?.location?.trim() ? { dia_diem: r.location.trim() } : {}),
+    viec_can_lam: v(r?.todo),
+    giay_to: v(r?.documents),
+    lich_ngay_dau: r?.schedule?.trim() ?? "",
+    ...(r?.contact?.trim() ? { nguoi_lien_he: r.contact.trim() } : {}),
   };
 }
 
@@ -375,6 +412,19 @@ export function SAMPLE_DRAFT_INPUT(kind: CandidateEmailKind): DraftInput {
       return { ...base, replyBy: "Thứ Sáu 13/11/2026" };
     case "duplicate_rejection":
       return { ...base, duplicate: { prevAppliedAt: "02/09/2026", reapplyFrom: "02/03/2027", referrerName: "Mai Hà" } };
+    case "onboard_reminder":
+      return {
+        ...base,
+        reminder: {
+          thuNgay: "ngày mai (Thứ Ba 01/12)",
+          start: "8:45, Thứ Ba 01/12/2026",
+          location: "Văn phòng TD Games – Tầng 4, 505 Minh Khai, Hai Bà Trưng, Hà Nội",
+          todo: "- Hoàn tất các bước trong mail mời của TD Games (nếu có)",
+          documents: "CCCD bản photo, Giấy khám sức khoẻ",
+          schedule: "- 8:45 – 9:00 Ổn định vị trí, chuẩn bị bắt đầu\n- 13:00 – 17:00 Làm việc",
+          contact: "Ms. Thảo (Đào Thị Xuân Thảo) · 0964525584 · ketoan@tdconsulting.vn",
+        },
+      };
     case "offer":
       return {
         ...base,
