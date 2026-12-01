@@ -14,6 +14,7 @@ import {
   ONBOARD_STAGES,
   itemsFromTemplate,
   onboardingProgress,
+  parseReminded,
   sanitizeOnboardingTemplate,
   validateOnboardingTemplate,
   type OnboardItem,
@@ -107,23 +108,8 @@ function toItems(v: unknown): OnboardItem[] {
   return out;
 }
 
-/** jsonb reminded từ DB → OnboardReminded (chỉ giữ mốc hợp lệ). */
-function toReminded(v: unknown): OnboardReminded {
-  const out: OnboardReminded = {};
-  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
-  const r = v as Record<string, unknown>;
-  for (const s of ONBOARD_STAGES) {
-    const e = r[s];
-    if (!e || typeof e !== "object") continue;
-    const at = str((e as Record<string, unknown>).at);
-    const forDate = str((e as Record<string, unknown>).for_date);
-    if (at && forDate) out[s] = { at, for_date: forDate };
-  }
-  return out;
-}
-
 function toRow(d: { items?: unknown; reminded?: unknown; updated_at?: unknown }): OnboardingRow {
-  return { items: toItems(d.items), reminded: toReminded(d.reminded), updated_at: String(d.updated_at ?? "") };
+  return { items: toItems(d.items), reminded: parseReminded(d.reminded), updated_at: String(d.updated_at ?? "") };
 }
 
 async function loadOnboardingRow(appId: string): Promise<OnboardingRow | null> {
@@ -183,11 +169,11 @@ export async function updateOnboardingItems(
   return "conflict";
 }
 
-/** Ghi dấu đã nhắc mốc `stage` cho ngày đi làm `forDate` (đọc–ghi; cron chạy tuần tự nên không khoá). */
-export async function markReminded(appId: string, stage: OnboardStage, forDate: string): Promise<void> {
+/** Ghi dấu đã nhắc mốc `key` (hoặc gửi lời mời Platform) cho ngày đi làm `forDate` (đọc–ghi; cron chạy tuần tự nên không khoá). */
+export async function markReminded(appId: string, key: OnboardStage | "platform_invite", forDate: string): Promise<void> {
   const row = await ensureOnboarding(appId);
   const now = new Date().toISOString();
-  const reminded: OnboardReminded = { ...row.reminded, [stage]: { at: now, for_date: forDate } };
+  const reminded: OnboardReminded = { ...row.reminded, [key]: { at: now, for_date: forDate } };
   const { error } = await getSupabaseAdmin()
     .from("hr_onboarding")
     .update({ reminded, updated_at: now })
@@ -257,5 +243,33 @@ export async function loadOnboardingSummaries(appIds: string[]): Promise<Map<str
     const p = progress.get(id) ?? { done: 0, total: templateTotal };
     out.set(id, { start_date, confirmed, done: p.done, total: p.total });
   }
+  return out;
+}
+
+/** Ghi mã nhân viên Platform đã được tạo cho hồ sơ này. */
+export async function setPlatformInvited(appId: string, employeeId: string): Promise<void> {
+  await ensureOnboarding(appId);
+  const { error } = await getSupabaseAdmin()
+    .from("hr_onboarding")
+    .update({ platform_employee_id: employeeId, platform_invited_at: new Date().toISOString() })
+    .eq("application_id", appId);
+  if (error) throw new Error(`setPlatformInvited: ${error.message}`);
+}
+
+/** appId → employeeId Platform (chỉ hồ sơ đã mời), theo lô. */
+export async function loadPlatformLinks(appIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const ids = [...new Set(appIds)];
+  await Promise.all(
+    chunks(ids, 100).map(async (part) => {
+      const { data, error } = await getSupabaseAdmin()
+        .from("hr_onboarding")
+        .select("application_id, platform_employee_id")
+        .in("application_id", part)
+        .not("platform_employee_id", "is", null);
+      if (error) throw new Error(`loadPlatformLinks: ${error.message}`);
+      for (const d of data ?? []) out.set(String(d.application_id), String(d.platform_employee_id));
+    }),
+  );
   return out;
 }

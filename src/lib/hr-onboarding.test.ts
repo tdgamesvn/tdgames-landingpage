@@ -10,6 +10,7 @@ import {
   itemsFromTemplate,
   onboardingCardState,
   onboardingProgress,
+  parseReminded,
   prevWorkingDay,
   reminderDates,
   sanitizeOnboardingTemplate,
@@ -112,4 +113,19 @@ test("shortDateVi: thứ viết tắt + dd/mm; ngày sai → chuỗi rỗng", ()
   assert.equal(shortDateVi("2026-11-28"), "T7 28/11");
   assert.equal(shortDateVi("2026-11-29"), "CN 29/11");
   assert.equal(shortDateVi("2026-02-30"), "");
+});
+
+test("parseReminded: giữ platform_invite + mốc cũ, bỏ khoá rác / giá trị sai kiểu", () => {
+  const r = parseReminded({
+    before: { at: "2026-12-01T01:00:00Z", for_date: "2026-12-05" },
+    day1: { at: 1, for_date: "2026-12-06" },
+    platform_invite: { at: "2026-12-01T02:00:00Z", for_date: "2026-12-06" },
+    rac: { at: "x", for_date: "y" },
+  });
+  assert.deepEqual(r, {
+    before: { at: "2026-12-01T01:00:00Z", for_date: "2026-12-05" },
+    platform_invite: { at: "2026-12-01T02:00:00Z", for_date: "2026-12-06" },
+  });
+  assert.deepEqual(parseReminded(null), {});
+  assert.deepEqual(parseReminded([1]), {});
 });

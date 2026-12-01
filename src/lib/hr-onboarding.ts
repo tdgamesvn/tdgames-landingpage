@@ -11,7 +11,25 @@ export type OnboardItem = OnboardTemplateItem & {
   done_by_user_id: string | null;
   done_by_name: string | null;
 };
-export type OnboardReminded = Partial<Record<OnboardStage, { at: string; for_date: string }>>;
+export type OnboardReminded = Partial<Record<OnboardStage, { at: string; for_date: string }>> & {
+  /** Dấu đã gửi lời mời sang Platform (không phải mốc nhắc checklist). */
+  platform_invite?: { at: string; for_date: string };
+};
+
+/** jsonb reminded từ DB → OnboardReminded (chỉ giữ mốc hợp lệ + platform_invite). */
+export function parseReminded(v: unknown): OnboardReminded {
+  const out: OnboardReminded = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  const r = v as Record<string, unknown>;
+  for (const k of [...ONBOARD_STAGES, "platform_invite"] as const) {
+    const e = r[k];
+    if (!e || typeof e !== "object") continue;
+    const at = (e as Record<string, unknown>).at;
+    const forDate = (e as Record<string, unknown>).for_date;
+    if (typeof at === "string" && typeof forDate === "string") out[k] = { at, for_date: forDate };
+  }
+  return out;
+}
 
 export const ONBOARD_STAGES: readonly OnboardStage[] = ["before", "day1", "week1"];
 export const STAGE_LABEL: Record<OnboardStage, string> = {
