@@ -3,6 +3,7 @@ import { requireHrUser, loadScopedApplication, loadScope, type HrContext } from 
 import { canTickItem, isOnboardingEligible, onboardingProgress, setItemDone } from "@/lib/hr-onboarding";
 import { ensureOnboarding, loadPlatformLink, markReminded, updateOnboardingItems, type OnboardingRow } from "@/lib/hr-onboarding-store";
 import { applyStartDateChange, effectiveStartDate } from "@/lib/referral-store";
+import { syncPlatformStartDate } from "@/lib/platform-start-sync";
 import { formatDateVi, isValidDate } from "@/lib/offer-letter";
 import { loadOfferLetterForApp, readJsonBody } from "@/lib/offer-letter-store";
 import { probationEndFrom, type PlatformStatus } from "@/lib/hr-platform-bridge";
@@ -168,6 +169,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
         return NextResponse.json({ error: FORBIDDEN }, { status: 403 });
       }
       await applyStartDateChange(id, rec.start_date as string | null);
+      // Đã mời vào Platform → sửa ngày bên đó luôn (tin chào Discord theo ngày đi làm). Lỗi chỉ ghi log.
+      await syncPlatformStartDate(id);
     } else {
       const current = await ensureOnboarding(id);
       const item = current.items.find((x) => x.id === rec.item_id);

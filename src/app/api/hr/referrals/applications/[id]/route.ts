@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireHrUser, loadScopedApplication } from "@/lib/hr-session";
 import { hasLockedPayout, parseAppReferralPatch, resolveBeneficiary } from "@/lib/referral-commission";
+import { syncPlatformStartDate } from "@/lib/platform-start-sync";
 import {
   applyStartDateChange,
   deleteOpenPayouts,
@@ -84,6 +85,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (patch.start_date !== undefined) {
       // Ghi ngày đi làm → dời hạn khoản → áp lại huỷ mốc sau ngày nghỉ.
       await applyStartDateChange(id, patch.start_date);
+      await syncPlatformStartDate(id);
     } else if (patch.left_date !== undefined && patch.left_date !== null) {
       // Chỉ đặt ngày nghỉ: áp lại huỷ mốc sau ngày nghỉ.
       await reapplyLeaveCancel(id);

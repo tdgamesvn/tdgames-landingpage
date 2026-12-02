@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { requireHrUser, loadScopedApplication } from "@/lib/hr-session";
 import { offerTotal, sanitizeOfferLetter, validateOfferLetter } from "@/lib/offer-letter";
 import { notifyOfferApproval } from "@/lib/hr-notify";
+import { syncPlatformStartDate } from "@/lib/platform-start-sync";
 import { approvalForClient, EMPTY_APPROVAL, loadOfferLetterForApp, saveOfferLetter, readJsonBody } from "@/lib/offer-letter-store";
 
 export const runtime = "nodejs";
@@ -51,6 +52,9 @@ export async function PUT(request: Request, { params }: Ctx) {
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
   try {
     const row = await saveOfferLetter(auth.ctx, id, data);
+    // Ngày bắt đầu trong thư có thể là ngày đi làm (khi chưa chốt ngày riêng) → đồng bộ Platform nếu đã mời,
+    // chỉ khi thư đã duyệt (thư nháp / chờ duyệt chưa phải ngày chốt).
+    if (row.approval.status === "approved") after(() => syncPlatformStartDate(id).then(() => undefined));
     // Sếp lưu thư đang chờ duyệt = duyệt → báo người gửi + người support như khi bấm Duyệt.
     if (auth.ctx.role === "boss" && row.prevStatus === "pending") {
       const actor = auth.ctx.user;

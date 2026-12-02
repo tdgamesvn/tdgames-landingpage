@@ -5,7 +5,7 @@ import "server-only";
  * Env: PLATFORM_FN_URL, PLATFORM_HIRING_SECRET. Không log body (có thể chứa lương).
  */
 
-export type PlatformAction = "hiring_departments" | "hiring_invite" | "hiring_status" | "hiring_cancel";
+export type PlatformAction = "hiring_departments" | "hiring_invite" | "hiring_status" | "hiring_cancel" | "hiring_update_start";
 
 export type PlatformBridgeResult =
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
