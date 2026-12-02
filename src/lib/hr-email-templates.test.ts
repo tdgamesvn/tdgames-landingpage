@@ -128,7 +128,7 @@ function legacyBuildDraft(input: DraftInput): { subject: string; text: string } 
           "- Chế độ đãi ngộ: Xem chi tiết trong file đính kèm",
         ].join("\n"),
         `File đính kèm “${v(o?.fileName)}”: mức lương, phụ cấp, thời gian thử việc, phúc lợi, giấy tờ cần chuẩn bị và lịch trình ngày đầu đi làm.`,
-        `Bạn vui lòng trả lời email này để xác nhận nhận offer trước ${v(o?.confirmBy)}. Nếu có câu hỏi về công việc, vị trí hay chế độ, bạn liên hệ:\n${o?.contact?.trim() || "Phòng Nhân sự · hiring@tdgamestudio.com"}`,
+        `Bạn vui lòng xác nhận nhận việc hoặc từ chối trước ${v(o?.confirmBy)} tại: https://tdgamestudio.com/offer/…\nNếu có câu hỏi về công việc, vị trí hay chế độ, bạn liên hệ:\n${o?.contact?.trim() || "Phòng Nhân sự · hiring@tdgamestudio.com"}`,
         "TD Games rất mong được chào đón bạn trở thành một phần của đội ngũ!",
         SIGNATURE_LEGACY,
       ].join("\n\n");
@@ -251,7 +251,7 @@ test("SAMPLE_DRAFT_INPUT: render sạch, không còn biến chưa thay", () => {
     assert.doesNotMatch(d.subject + d.text, /\{[a-z_]+\}/, k);
     assert.match(d.text, /Nguyễn Văn A/);
   }
-  assert.equal(Object.keys(templateVars(SAMPLE_DRAFT_INPUT("offer"))).length, 27); // +doan_bai_test (2026-11-07), +4 biến nhắc lịch đi làm (2026-12-01)
+  assert.equal(Object.keys(templateVars(SAMPLE_DRAFT_INPUT("offer"))).length, 28); // +link_xac_nhan (2026-12-02), +doan_bai_test (2026-11-07), +4 biến nhắc lịch đi làm (2026-12-01)
 });
 
 test("validate: biến viết gần đúng bị từ chối, ngoặc lẻ vẫn được", () => {
@@ -279,7 +279,7 @@ test("offer: mẫu mới không lộ lương, có biến thư mời", () => {
   assert.ok(d.text.includes("- Chức danh: Họa sĩ 2D"));
   assert.ok(d.text.includes("- Ngày bắt đầu: 8:45, Thứ Hai 02/11/2026"));
   assert.ok(d.text.includes("File đính kèm “Thư mời nhận việc - A.pdf”"));
-  assert.ok(d.text.includes("trước Thứ Hai 02/11/2026."));
+  assert.ok(d.text.includes("trước Thứ Hai 02/11/2026 tại:"));
   assert.ok(d.text.includes("liên hệ:\nMs. Thảo · 0964525584 · ketoan@td.vn"));
   for (const v of ["chuc_danh", "ngay_bat_dau", "thoi_gian_lam_viec", "dia_diem", "han_xac_nhan", "nguoi_lien_he", "ten_file", "muc_luong"]) {
     assert.ok(KIND_VARS.offer.includes(v), v);
@@ -489,4 +489,19 @@ test("onboard_reminder: nhóm offer, chỉ hệ thống gửi, mẫu mặc đị
   // Không có dữ liệu nhắc → mẫu vẫn không vỡ.
   const bare = renderTemplate(t, templateVars({ kind: "onboard_reminder", candidateName: "", jobTitle: "" }));
   assert.ok(!/[{}]/.test(bare.subject + bare.text));
+});
+
+import { OFFER_LINK_PLACEHOLDER } from "./offer-link.ts";
+
+test("mẫu offer mặc định có link xác nhận (placeholder) và không còn 'trả lời email này'", () => {
+  const d = DEFAULT_TEMPLATES.offer;
+  assert.equal(validateTemplate("offer", d.subject, d.body), null);
+  const { text } = renderTemplate(d, templateVars(SAMPLE_DRAFT_INPUT("offer")));
+  assert.ok(text.includes(OFFER_LINK_PLACEHOLDER));
+  assert.ok(!text.includes("trả lời email này"));
+  assert.ok(VAR_HELP.link_xac_nhan);
+});
+
+test("mẫu offer cũ (không có link_xac_nhan) vẫn hợp lệ", () => {
+  assert.equal(validateTemplate("offer", "[TD Games] Thư mời — {vi_tri}", "Bạn trả lời email này trước {han_xac_nhan}"), null);
 });

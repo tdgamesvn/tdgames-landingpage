@@ -6,9 +6,11 @@ import { getHrEmailConfig, isCandidateEmailKind, isSystemOnlyKind, isValidEmail 
 import { deliverCandidateEmail, resolveCcForApplication } from "@/lib/hr-email-send";
 import { OFFER_DECLINED_ONLY, isOfferFamilyKind } from "@/lib/hr-email-base";
 import { redactEmailRow } from "@/lib/hr-scope";
-import { NO_OFFER_LETTER, offerFileName, validateOfferLetter, type OfferLetterData } from "@/lib/offer-letter";
+import { NO_OFFER_LETTER, offerFileName, resolveConfirmBy, validateOfferLetter, type OfferLetterData } from "@/lib/offer-letter";
 import { pdfErrorResponse, renderOfferLetterPdf } from "@/lib/offer-letter-pdf";
 import { loadOfferLetterRow, pdfUserKey } from "@/lib/offer-letter-store";
+import { OFFER_LINK_PLACEHOLDER, hashOfferToken, injectOfferLink } from "@/lib/offer-link";
+import { createOfferLink, revokeOfferLink } from "@/lib/offer-link-store";
 import { canSendOffer, OFFER_NOT_APPROVED } from "@/lib/offer-letter-approval";
 
 
@@ -127,13 +129,34 @@ export async function POST(request: Request, { params }: Ctx) {
   const keep = (list: string[]) => (wanted ? list.filter((e) => wanted.has(e) || resolved.fixed.includes(e)) : list);
   const cc = keep(resolved.cc);
 
+  // Mail offer: thay chỗ giữ link bằng link thật (mã mới, huỷ mã cũ chưa dùng). Hạn = đúng ngày bản nháp đã ghi.
+  let finalText = text;
+  let offerLinkHash: string | null = null;
+  let offerLinkWarning: string | null = null;
+  if (kind === "offer" && offerAttachment) {
+    if (text.includes(OFFER_LINK_PLACEHOLDER)) {
+      try {
+        const d = offerAttachment.snapshot;
+        const expiresOn = resolveConfirmBy(d.confirmBy, new Date(), d.startDate).date;
+        const token = await createOfferLink(id, expiresOn);
+        offerLinkHash = await hashOfferToken(token);
+        finalText = injectOfferLink(text, token).text;
+      } catch (e) {
+        console.error("[offer-link] tạo mã lỗi:", e instanceof Error ? e.message : "unknown");
+        return NextResponse.json({ error: "Không tạo được link xác nhận offer, mail chưa gửi" }, { status: 500 });
+      }
+    } else {
+      offerLinkWarning = "Mail không có link xác nhận (đã xoá dòng link hoặc dùng mẫu cũ) — ứng viên sẽ trả lời bằng email như trước";
+    }
+  }
+
   const sent = await deliverCandidateEmail(cfg, { id: ctx.user.id, name: ctx.user.displayName }, {
     applicationId: id,
     kind,
     candidateEmail: appEmail as string,
     interviewId,
     subject,
-    text,
+    text: finalText,
     cc,
     from: resolved.from,
     replyTo: resolved.replyTo,
@@ -145,8 +168,12 @@ export async function POST(request: Request, { params }: Ctx) {
         }
       : null,
   });
-  if ("error" in sent) return NextResponse.json({ error: `Gửi thất bại: ${sent.error}` }, { status: 502 });
+  if ("error" in sent) {
+    if (offerLinkHash) await revokeOfferLink(offerLinkHash).catch(() => {});
+    return NextResponse.json({ error: `Gửi thất bại: ${sent.error}` }, { status: 502 });
+  }
+  const offer_link = kind === "offer" ? { created: offerLinkHash !== null, warning: offerLinkWarning } : undefined;
   // Mail đã đi rồi — lỗi ghi log không được báo "gửi thất bại" (HR sẽ gửi lại → trùng).
-  if (!sent.row) return NextResponse.json({ email: null, cc_preview: resolved.ccPreview, warning: sent.warning });
-  return NextResponse.json({ email: redactEmailRow(sent.row, ctx.perms), cc_preview: resolved.ccPreview });
+  if (!sent.row) return NextResponse.json({ email: null, cc_preview: resolved.ccPreview, warning: sent.warning, offer_link });
+  return NextResponse.json({ email: redactEmailRow(sent.row, ctx.perms), cc_preview: resolved.ccPreview, offer_link });
 }

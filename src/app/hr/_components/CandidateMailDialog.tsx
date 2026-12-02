@@ -267,7 +267,8 @@ function MailDialog({
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error ?? `HTTP ${res.status}`);
-      if (j.warning) alert(j.warning);
+      const warns = [j.warning, j.offer_link?.warning].filter(Boolean);
+      if (warns.length) alert(warns.join("\n"));
       onSent();
     } catch (e) {
       setSendError(e instanceof Error ? e.message : "Gửi thất bại");

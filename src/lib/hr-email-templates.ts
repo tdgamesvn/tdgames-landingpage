@@ -17,6 +17,7 @@ import {
   type CandidateEmailKind,
   type DraftInput,
 } from "./hr-email-base.ts";
+import { OFFER_LINK_PLACEHOLDER } from "./offer-link.ts";
 
 export type EmailTemplate = { subject: string; body: string };
 
@@ -31,7 +32,7 @@ export const KIND_VARS: Record<CandidateEmailKind, string[]> = {
   offer: [
     ...COMMON_VARS,
     "chuc_danh", "ngay_bat_dau", "thoi_gian_lam_viec", "dia_diem", "han_xac_nhan", "nguoi_lien_he", "ten_file",
-    "muc_luong",
+    "muc_luong", "link_xac_nhan",
   ],
   application_received: [...COMMON_VARS],
   on_hold: [...COMMON_VARS, "han_phan_hoi"],
@@ -68,6 +69,7 @@ export const VAR_HELP: Record<string, string> = {
   dia_diem: "Địa điểm làm việc trong thư mời",
   han_xac_nhan: "Hạn xác nhận offer, vd “Thứ Sáu 30/10/2026”",
   nguoi_lien_he: "Người liên hệ: tên · SĐT · email (Kế toán/HR gửi → chính người đó; Sếp gửi → Kế toán)",
+  link_xac_nhan: "Link ứng viên bấm Xác nhận / Từ chối (hệ thống điền mã thật lúc gửi)",
   ten_file: "Tên file thư mời nhận việc đính kèm (PDF)",
   han_phan_hoi: "Hạn TD Games phản hồi = ngày gửi + 14 ngày, vd “Thứ Sáu 13/11/2026”",
   ngay_ung_tuyen_truoc: "Ngày ứng viên nộp hồ sơ lần trước cho vị trí này, vd “02/09/2026”",
@@ -144,7 +146,7 @@ export const DEFAULT_TEMPLATES: Record<CandidateEmailKind, EmailTemplate> = {
         "- Chế độ đãi ngộ: Xem chi tiết trong file đính kèm",
       ].join("\n"),
       "File đính kèm “{ten_file}”: mức lương, phụ cấp, thời gian thử việc, phúc lợi, giấy tờ cần chuẩn bị và lịch trình ngày đầu đi làm.",
-      "Bạn vui lòng trả lời email này để xác nhận nhận offer trước {han_xac_nhan}. Nếu có câu hỏi về công việc, vị trí hay chế độ, bạn liên hệ:\n{nguoi_lien_he}",
+      "Bạn vui lòng xác nhận nhận việc hoặc từ chối trước {han_xac_nhan} tại: {link_xac_nhan}\nNếu có câu hỏi về công việc, vị trí hay chế độ, bạn liên hệ:\n{nguoi_lien_he}",
       "TD Games rất mong được chào đón bạn trở thành một phần của đội ngũ!",
       "{chu_ky}",
     ].join("\n\n"),
@@ -298,6 +300,8 @@ function offerVars(input: DraftInput): Record<string, string> {
   return {
     // Không còn dùng: lương chỉ nằm trong file PDF, thân mail không bao giờ có số.
     muc_luong: "…",
+    // Bản nháp luôn là chỗ giữ; mã thật chỉ sinh lúc gửi (route emails POST).
+    link_xac_nhan: OFFER_LINK_PLACEHOLDER,
     ngay_bat_dau: o?.start?.trim() || v(o?.startDate),
     chuc_danh: o?.title?.trim() || input.jobTitle.trim() || "vị trí bạn ứng tuyển",
     thoi_gian_lam_viec: v(o?.workingHours),
