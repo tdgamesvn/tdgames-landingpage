@@ -18,7 +18,8 @@ export type NotifyEvent =
   | "interview_schedule"
   | "interview_remind"
   | "assigned"
-  | "onboard_remind";
+  | "onboard_remind"
+  | "offer_response";
 
 export type RecipientStaff = { id: string; role: HrRole; disabled: boolean; discord_user_id: string | null };
 
@@ -62,10 +63,13 @@ export function candidateRecipients(i: {
   if (i.event === "status" && i.newStatus === "offer") {
     for (const u of active.values()) if (u.role === "accountant") add(u.id);
   }
+  // Ứng viên trả lời offer (xác nhận/từ chối qua link): Sếp + người phụ trách + Kế toán (người xem được offer).
+  if (i.event === "offer_response") for (const u of active.values()) if (u.role === "accountant") add(u.id);
   if (i.event === "comment") for (const m of i.mentions ?? []) add(m);
 
   // "assigned" luôn có người nhận mới (chỉ gọi khi giao cho ai đó) → không bao giờ everyone.
-  const everyone = !assignee && i.event !== "assigned";
+  // "offer_response" cũng không everyone: lý do từ chối chỉ tới người liên quan, không gọi cả HR.
+  const everyone = !assignee && i.event !== "assigned" && i.event !== "offer_response";
   if (everyone) for (const u of active.values()) if (u.role === "hr") add(u.id);
 
   const actor = i.actorId ?? null;

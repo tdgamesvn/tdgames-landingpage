@@ -527,3 +527,36 @@ export async function notifyReferralPayouts(
     return false;
   }
 }
+
+/**
+ * Ứng viên trả lời offer qua link (xác nhận / từ chối). Người nhận theo `candidateRecipients("offer_response")`:
+ * Sếp + người phụ trách + Kế toán. KHÔNG đưa lương vào nội dung. Lý do (nếu có) ≤ 300 ký tự; push chỉ gửi
+ * nguyên lý do cho người có `emails.send_offer` (Sếp + Kế toán), người khác (vd. HR phụ trách) nhận bản chung chung.
+ * Không throw — lỗi chỉ ghi log.
+ */
+export async function notifyOfferResponse(appId: string, choice: "accepted" | "declined", reason: string): Promise<void> {
+  try {
+    const accepted = choice === "accepted";
+    const text = Array.from(reason.trim()).slice(0, 300).join("");
+    await notifyCandidate(appId, { event: "offer_response" }, ({ name, jobTitle }) => {
+      const head = accepted ? `✅ ${name} đã XÁC NHẬN nhận việc` : `❌ ${name} đã TỪ CHỐI offer`;
+      const lines = [jobTitle ? `${head} — ${jobTitle}` : head];
+      if (text) lines.push(`Lý do: ${text}`);
+      return {
+        content: lines.join("\n"),
+        push: candidatePushPayload({
+          event: "offer_response",
+          appId,
+          candidateName: name,
+          jobTitle,
+          accepted,
+          text: text ? `Lý do: ${text}` : null,
+        }),
+        // Lý do từ chối chỉ người xem được offer đọc; người khác vẫn được báo, body chung chung.
+        pushPerm: "emails.send_offer",
+      };
+    });
+  } catch (e) {
+    console.error("[hr-notify] offer_response lỗi:", e);
+  }
+}

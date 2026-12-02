@@ -68,7 +68,8 @@ export function candidatePushPayload(i: {
     | "test_submitted"
     | "new_application"
     | "interview_schedule"
-    | "assigned";
+    | "assigned"
+    | "offer_response";
   appId: string;
   candidateName: string;
   actorName?: string | null;
@@ -76,6 +77,8 @@ export function candidatePushPayload(i: {
   text?: string | null;
   /** Chỉ "assigned": có tên → bản cho người khác ("… cho Dung"); không có → bản cho người nhận ("… cho bạn"). */
   assigneeName?: string | null;
+  /** Chỉ "offer_response": true = xác nhận, false = từ chối. */
+  accepted?: boolean;
 }): PushPayload {
   const who = i.actorName?.trim() || "Ai đó";
   const name = i.candidateName || "Ứng viên";
@@ -89,6 +92,7 @@ export function candidatePushPayload(i: {
     test_submitted: `📥 ${name} vừa nộp bài test`,
     new_application: `🎯 Hồ sơ mới — ${name}`,
     interview_schedule: `🗓 Lịch PV — ${name}`,
+    offer_response: `${i.accepted ? "✅" : "❌"} ${name} đã ${i.accepted ? "XÁC NHẬN nhận việc" : "TỪ CHỐI offer"}`,
     assigned: `👤 ${who} giao hồ sơ ${name} cho ${i.assigneeName?.trim() || "bạn"}`,
   };
   const body = [text, job].filter(Boolean).join(" · ") || "Mở /hr để xem";

@@ -230,3 +230,17 @@ test("onboard_remind: Sếp + người phụ trách + Leader job", () => {
   assert.deepEqual(new Set(r.userIds), new Set(["b", "h1", "l1"]));
   assert.equal(r.everyone, false);
 });
+
+test("offer_response: Sếp + người phụ trách + Kế toán, không trùng, bỏ tài khoản khoá, không leader/HR khác, không everyone", () => {
+  const r = candidateRecipients({ ...base, event: "offer_response" });
+  assert.deepEqual(sorted(r), ["a1", "b", "h1"]);
+  assert.equal(r.everyone, false);
+  // Phụ trách là Kế toán → không trùng; Kế toán khoá → bỏ.
+  const s2: RecipientStaff[] = [...staff.filter((u) => u.id !== "a1"), { id: "a1", role: "accountant", disabled: true, discord_user_id: null }, { id: "a2", role: "accountant", disabled: false, discord_user_id: null }];
+  const r2 = candidateRecipients({ ...base, staff: s2, assigneeId: "a2", event: "offer_response" });
+  assert.deepEqual(sorted(r2), ["a2", "b"]);
+  // Chưa giao: vẫn không @everyone / không gọi mọi HR.
+  const r3 = candidateRecipients({ ...base, assigneeId: null, event: "offer_response" });
+  assert.deepEqual(sorted(r3), ["a1", "b"]);
+  assert.equal(r3.everyone, false);
+});
