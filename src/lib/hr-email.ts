@@ -93,6 +93,13 @@ export function resolveCc(
   // Offer: chỉ Kế toán + Sếp (sếp chốt 2026-10-29) → không CC người support.
   if (!isOfferFamilyKind(kind)) add(active(opts.assigneeId)?.email);
   if (LEADER_CC_KINDS.includes(kind)) add(active(opts.jobLeaderId)?.email);
+  // Mail nhóm offer KHÔNG có lương (nhắc lịch đi làm, xác nhận từ chối) → CC HR để theo dõi người mới (sếp chốt 02/12):
+  // HR phụ trách hồ sơ; chưa có / bị khoá → mọi HR đang hoạt động. Mail offer (PDF lương) giữ nguyên, không CC HR.
+  if (isOfferFamilyKind(kind) && kind !== "offer") {
+    const assignee = active(opts.assigneeId);
+    if (assignee) add(assignee.email);
+    else for (const u of staff) if (!u.disabled && u.role === "hr") add(u.email);
+  }
   if (isOfferFamilyKind(kind)) {
     for (const u of staff) if (!u.disabled && u.role === "accountant") add(u.email);
     for (const u of staff) if (!u.disabled && u.role === "boss") add(u.email);

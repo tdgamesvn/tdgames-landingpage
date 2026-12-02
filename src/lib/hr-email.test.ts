@@ -313,11 +313,11 @@ test("resolveCc offer: tài khoản TD Games Assistant (assistant@) không bao g
   assert.deepEqual(resolveCc(liveCfg, "offer", withBot, { assigneeId: null, jobLeaderId: null, senderEmail: "assistant@tdgamestudio.com" }).ccPreview, [HIRING, "acc@td.com", "boss@td.com"]);
 });
 
-test("resolveCc offer_declined: như offer — hiring@ + Kế toán + Sếp, không người support", () => {
+test("resolveCc offer_declined: như offer (Kế toán + Sếp) + HR phụ trách (không có lương — sếp chốt 02/12)", () => {
   const a = resolveCc(liveCfg, "offer_declined", staff, { assigneeId: "h3", jobLeaderId: "l1", senderEmail: "x@td.com" });
   const b = resolveCc(liveCfg, "offer", staff, { assigneeId: "h3", jobLeaderId: "l1", senderEmail: "x@td.com" });
-  assert.deepEqual(a.ccPreview, b.ccPreview);
-  assert.ok(!a.ccPreview.includes("hr3@td.com"));
+  assert.deepEqual(a.ccPreview.filter((e) => e !== "hr3@td.com"), b.ccPreview);
+  assert.ok(a.ccPreview.includes("hr3@td.com"));
 });
 
 // ── Nút Xác nhận / Từ chối trong mail offer (2026-12-02) ──
@@ -346,4 +346,24 @@ test("textToHtml: các nút cũ (bài test, Meet) không đổi khi thêm nút o
   assert.ok(html.includes("Mở đề bài &amp; nộp bài"));
   assert.ok(html.includes("Tham gia Google Meet"));
   assert.ok(!html.includes("?c=accept"));
+});
+
+// ── Mail không có lương (nhắc lịch đi làm, xác nhận từ chối offer) → CC thêm HR theo dõi người mới (sếp chốt 02/12) ──
+test("resolveCc onboard_reminder / offer_declined: hiring@ + HR phụ trách + Kế toán + Sếp", () => {
+  for (const kind of ["onboard_reminder", "offer_declined"] as const) {
+    const r = resolveCc(liveCfg, kind, staff, { assigneeId: "h3", jobLeaderId: "l1", senderEmail: "" });
+    assert.deepEqual(r.ccPreview, [HIRING, "hr3@td.com", "acc@td.com", "boss@td.com"], kind);
+  }
+});
+
+test("resolveCc onboard_reminder: không có người phụ trách (hoặc bị khoá) → CC mọi HR đang hoạt động", () => {
+  for (const assigneeId of [null, "h2"]) {
+    const r = resolveCc(liveCfg, "onboard_reminder", staff, { assigneeId, jobLeaderId: null, senderEmail: "" });
+    assert.deepEqual(r.ccPreview, [HIRING, "hr1@td.com", "hr3@td.com", "acc@td.com", "boss@td.com"], String(assigneeId));
+  }
+});
+
+test("resolveCc offer (có PDF lương): vẫn KHÔNG CC HR", () => {
+  const r = resolveCc(liveCfg, "offer", staff, { assigneeId: "h3", jobLeaderId: null, senderEmail: "" });
+  assert.ok(!r.ccPreview.some((e) => e.startsWith("hr")), r.ccPreview.join(","));
 });
