@@ -8,22 +8,26 @@ import "server-only";
 import { getSupabaseAdmin } from "./supabase-admin";
 import { hashOfferToken, isValidOfferToken, newOfferToken, type OfferLinkRow } from "./offer-link";
 
-/** Huỷ mọi mã chưa dùng của hồ sơ rồi tạo mã mới; trả mã thô. */
+/** Tạo mã mới (chỉ chèn); trả mã thô. Mã cũ chỉ bị huỷ sau khi mail gửi xong: revokeOtherOfferLinks. */
 export async function createOfferLink(appId: string, expiresOn: string): Promise<string> {
-  const db = getSupabaseAdmin();
-  const { error: revokeErr } = await db
-    .from("offer_links")
-    .update({ revoked_at: new Date().toISOString() })
-    .eq("application_id", appId)
-    .is("used_at", null)
-    .is("revoked_at", null);
-  if (revokeErr) throw new Error(revokeErr.message);
   const token = newOfferToken();
-  const { error } = await db
+  const { error } = await getSupabaseAdmin()
     .from("offer_links")
     .insert({ token_hash: await hashOfferToken(token), application_id: appId, expires_on: expiresOn });
   if (error) throw new Error(error.message);
   return token;
+}
+
+/** Sau khi gửi thành công: huỷ mọi mã chưa dùng khác của hồ sơ (giữ mã vừa gửi). */
+export async function revokeOtherOfferLinks(appId: string, keepHash: string): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("offer_links")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("application_id", appId)
+    .neq("token_hash", keepHash)
+    .is("used_at", null)
+    .is("revoked_at", null);
+  if (error) throw new Error(error.message);
 }
 
 export async function findOfferLink(

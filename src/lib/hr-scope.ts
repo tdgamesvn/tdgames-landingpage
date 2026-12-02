@@ -1,6 +1,7 @@
 // Phạm vi dữ liệu + gỡ field theo quyền cho /hr (thuần: không server-only, không supabase).
 import { HR_PERMISSIONS } from "./hr-permissions.ts";
 import type { HrRole, PermissionKey } from "./hr-permissions.ts";
+import { maskOfferLinks } from "./offer-link.ts";
 
 export type ScopeInput = {
   role: HrRole;
@@ -137,6 +138,10 @@ export function redactEmailRow<T extends Record<string, unknown>>(row: T, perms:
     for (const k of ["body_text", "body_html"]) {
       if (typeof out[k] === "string") out[k] = (out[k] as string).replace(/\/test\/[A-Za-z0-9_-]+/g, "/test/…");
     }
+  }
+  // Phòng thủ: không bao giờ lộ mã link xác nhận offer trong lịch sử mail.
+  for (const k of ["body_text", "body_html"]) {
+    if (typeof out[k] === "string") out[k] = maskOfferLinks(out[k] as string);
   }
   if (Array.isArray(out.attachments)) {
     out.attachments = (out.attachments as unknown[]).map((a) => {

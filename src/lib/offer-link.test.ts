@@ -54,3 +54,12 @@ test("offerLinkState", () => {
   assert.equal(offerLinkState(base, null, "2026-12-01"), "closed");
   assert.equal(offerLinkState({ ...base, revoked_at: "2026-12-01T00:00:00Z" }, "pending", "2026-12-01"), "closed");
 });
+
+import { maskOfferLinks } from "./offer-link.ts";
+
+test("maskOfferLinks: che mã trong link thật, giữ chỗ giữ link", () => {
+  const t = newOfferToken();
+  const masked = maskOfferLinks(`Tại: ${offerLinkUrl(t)} và ${OFFER_LINK_PLACEHOLDER}`);
+  assert.ok(!masked.includes(t));
+  assert.equal(masked, `Tại: https://tdgamestudio.com/offer/•••••• và ${OFFER_LINK_PLACEHOLDER}`);
+});

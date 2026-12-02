@@ -30,6 +30,11 @@ export function injectOfferLink(text: string, token: string): { text: string; in
   return { text: text.split(OFFER_LINK_PLACEHOLDER).join(offerLinkUrl(token)), injected: true };
 }
 
+/** Che mã trong link thật (dùng cho bản lưu lịch sử mail: nhân viên xem lịch sử không được thấy mã). */
+export function maskOfferLinks(text: string): string {
+  return text.replace(/\/offer\/[A-Za-z0-9_-]{40,64}/g, "/offer/••••••");
+}
+
 export type OfferLinkRow = {
   expires_on: string;
   revoked_at: string | null;

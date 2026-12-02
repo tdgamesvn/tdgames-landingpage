@@ -154,6 +154,8 @@ export async function deliverCandidateEmail(
     interviewId?: string | null;
     subject: string;
     text: string;
+    /** Bản lưu lịch sử (body_text/body_html); mặc định = `text`. Dùng để che mã link nhạy cảm. */
+    storeText?: string;
     cc: string[];
     from: string;
     replyTo: string[];
@@ -187,8 +189,8 @@ export async function deliverCandidateEmail(
       cc_emails: m.cc,
       test_mode: r.testMode,
       subject: r.subject,
-      body_text: m.text,
-      body_html: html,
+      body_text: m.storeText ?? m.text,
+      body_html: m.storeText != null ? textToHtml(m.storeText) : html,
       resend_id: sent.id,
       sent_by: by.name,
       sent_by_user_id: by.id,

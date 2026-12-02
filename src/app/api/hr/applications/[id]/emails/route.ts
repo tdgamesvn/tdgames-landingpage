@@ -9,8 +9,8 @@ import { redactEmailRow } from "@/lib/hr-scope";
 import { NO_OFFER_LETTER, offerFileName, resolveConfirmBy, validateOfferLetter, type OfferLetterData } from "@/lib/offer-letter";
 import { pdfErrorResponse, renderOfferLetterPdf } from "@/lib/offer-letter-pdf";
 import { loadOfferLetterRow, pdfUserKey } from "@/lib/offer-letter-store";
-import { OFFER_LINK_PLACEHOLDER, hashOfferToken, injectOfferLink } from "@/lib/offer-link";
-import { createOfferLink, revokeOfferLink } from "@/lib/offer-link-store";
+import { OFFER_LINK_PLACEHOLDER, hashOfferToken, injectOfferLink, maskOfferLinks } from "@/lib/offer-link";
+import { createOfferLink, revokeOfferLink, revokeOtherOfferLinks } from "@/lib/offer-link-store";
 import { canSendOffer, OFFER_NOT_APPROVED } from "@/lib/offer-letter-approval";
 
 
@@ -150,13 +150,16 @@ export async function POST(request: Request, { params }: Ctx) {
     }
   }
 
-  const sent = await deliverCandidateEmail(cfg, { id: ctx.user.id, name: ctx.user.displayName }, {
+  let sent: Awaited<ReturnType<typeof deliverCandidateEmail>>;
+  try {
+    sent = await deliverCandidateEmail(cfg, { id: ctx.user.id, name: ctx.user.displayName }, {
     applicationId: id,
     kind,
     candidateEmail: appEmail as string,
     interviewId,
     subject,
     text: finalText,
+    storeText: offerLinkHash ? maskOfferLinks(finalText) : undefined,
     cc,
     from: resolved.from,
     replyTo: resolved.replyTo,
@@ -168,9 +171,19 @@ export async function POST(request: Request, { params }: Ctx) {
         }
       : null,
   });
+  } catch (e) {
+    if (offerLinkHash) await revokeOfferLink(offerLinkHash).catch(() => {});
+    throw e;
+  }
   if ("error" in sent) {
     if (offerLinkHash) await revokeOfferLink(offerLinkHash).catch(() => {});
     return NextResponse.json({ error: `Gửi thất bại: ${sent.error}` }, { status: 502 });
+  }
+  // Mail đã tới tay ứng viên: giờ mới huỷ các link cũ chưa dùng (chỉ link mới còn hiệu lực).
+  if (offerLinkHash) {
+    await revokeOtherOfferLinks(id, offerLinkHash).catch((e) =>
+      console.error("[offer-link] huỷ mã cũ lỗi:", e instanceof Error ? e.message : "unknown"),
+    );
   }
   const offer_link = kind === "offer" ? { created: offerLinkHash !== null, warning: offerLinkWarning } : undefined;
   // Mail đã đi rồi — lỗi ghi log không được báo "gửi thất bại" (HR sẽ gửi lại → trùng).
