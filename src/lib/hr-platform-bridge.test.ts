@@ -118,3 +118,9 @@ test("todoLines", () => {
   assert.equal(isPlatformReady(done), true);
   assert.equal(isPlatformReady(st()), false);
 });
+
+test("mapOfferSalary: 'Ăn ca' (thư Chu Hà My) = Phụ cấp ăn trưa, không bị bỏ qua", () => {
+  const r = mapOfferSalary(offer({ baseSalary: 5310000, allowances: [{ name: "Ăn ca", amount: 1000000 }] }));
+  assert.deepEqual(r.skipped, []);
+  assert.ok(r.items.some((i) => i.component_name === "Phụ cấp ăn trưa" && i.amount === 1000000));
+});

@@ -29,6 +29,7 @@ const NAME_MAP: Record<string, string> = {
   "xang xe": "Phụ cấp xăng xe",
   "dien thoai": "Phụ cấp điện thoại",
   "an trua": "Phụ cấp ăn trưa",
+  "an ca": "Phụ cấp ăn trưa",
   "trang phuc": "Phụ cấp trang phục",
   kpi: "Phụ cấp năng suất (KPI)",
   "nang suat (kpi)": "Phụ cấp năng suất (KPI)",
