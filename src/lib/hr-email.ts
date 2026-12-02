@@ -183,9 +183,20 @@ function ctaLabel(url: string): string | null {
   return null;
 }
 
+/** Link xác nhận offer có mã thật (không phải chỗ giữ "…" hay bản che "••••••" trong lịch sử). */
+const OFFER_LINK_RE = /^https:\/\/(www\.)?tdgamestudio\.com\/offer\/[A-Za-z0-9_-]{40,64}$/;
+
+/** 2 nút cạnh nhau: bấm mở trang /offer với hộp hỏi lại đã mở sẵn (trang mới là nơi chốt — máy quét link không tự nhận offer). */
+function offerButtons(url: string) {
+  const btn = (href: string, label: string, solid: boolean) =>
+    `<td style="padding:0 8px 8px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:8px;${solid ? `background:${ACCENT}` : `border:1px solid #d4d4d8;background:#ffffff`}"><a href="${href}" style="display:inline-block;padding:12px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:${solid ? "#ffffff" : "#18181b"};text-decoration:none;border-radius:8px">${label}</a></td></tr></table></td>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 22px"><tr>${btn(`${url}?c=accept`, "✓ Xác nhận nhận việc", true)}${btn(`${url}?c=decline`, "Từ chối", false)}</tr></table>`;
+}
+
 function ctaButtons(escaped: string) {
   const urls = [...escaped.matchAll(URL_RE)].map((m) => trimUrl(m[0]));
-  return urls
+  const offer = urls.filter((url) => OFFER_LINK_RE.test(url)).map(offerButtons).join("");
+  return offer + urls
     .map((url) => [url, ctaLabel(url)] as const)
     .filter(([, label]) => label)
     .map(

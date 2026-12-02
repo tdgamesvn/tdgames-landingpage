@@ -21,6 +21,7 @@ type View = {
 };
 
 const MAX_REASON = 1000;
+const LINK_INVALID = "Link không hợp lệ.";
 
 function fmtAnswered(iso: string | null) {
   if (!iso) return "";
@@ -44,6 +45,19 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+function Heading() {
+  return (
+    <header className="mb-6">
+      <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#ff9f1a]">TD Games Studio</p>
+      <h1 className="mt-3 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
+        <span className="text-[#f59e0b]">Thư mời</span> <span className="text-white">nhận việc</span>
+      </h1>
+    </header>
+  );
+}
+
+const HR_CONTACT = "hiring@tdgamestudio.com";
+
 function Notice({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm leading-relaxed text-white/80">{children}</p>;
 }
@@ -63,10 +77,16 @@ export default function OfferPageClient({ token }: { token: string }) {
     fetch(`/api/offer/${encodeURIComponent(token)}`, { cache: "no-store" })
       .then(async (res) => {
         if (!alive) return;
-        if (res.status === 404) return setLoadError("Link không hợp lệ.");
+        if (res.status === 404) return setLoadError(LINK_INVALID);
         if (res.status === 429) return setLoadError("Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.");
         if (!res.ok) return setLoadError("Không tải được thông tin, vui lòng thử lại.");
-        setView(await res.json());
+        const v: View = await res.json();
+        setView(v);
+        if (v.state === "open") {
+          const c = new URLSearchParams(window.location.search).get("c");
+          if (c === "accept") setDialog("accepted");
+          else if (c === "decline") setDialog("declined");
+        }
       })
       .catch(() => alive && setLoadError("Không tải được thông tin, vui lòng thử lại."));
     return () => {
@@ -133,7 +153,19 @@ export default function OfferPageClient({ token }: { token: string }) {
   if (loadError) {
     return (
       <Shell>
-        <Notice>{loadError}</Notice>
+        <Heading />
+        <Notice>
+          {loadError}
+          {loadError === LINK_INVALID && (
+            <>
+              {" "}Link có thể đã cũ hoặc bị thay bằng mail mới. Vui lòng mở mail thư mời mới nhất, hoặc liên hệ{" "}
+              <a href={`mailto:${HR_CONTACT}`} className="font-semibold text-[#f59e0b] underline">
+                {HR_CONTACT}
+              </a>
+              .
+            </>
+          )}
+        </Notice>
       </Shell>
     );
   }
@@ -205,12 +237,7 @@ export default function OfferPageClient({ token }: { token: string }) {
 
   return (
     <Shell>
-      <header className="mb-6">
-        <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#ff9f1a]">TD Games Studio</p>
-        <h1 className="mt-3 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
-          <span className="text-[#f59e0b]">Thư mời</span> <span className="text-white">nhận việc</span>
-        </h1>
-      </header>
+      <Heading />
       {body}
 
       {dialog && !done && (

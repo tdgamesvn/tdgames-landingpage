@@ -319,3 +319,31 @@ test("resolveCc offer_declined: như offer — hiring@ + Kế toán + Sếp, kh�
   assert.deepEqual(a.ccPreview, b.ccPreview);
   assert.ok(!a.ccPreview.includes("hr3@td.com"));
 });
+
+// ── Nút Xác nhận / Từ chối trong mail offer (2026-12-02) ──
+const OFFER_TOK = "EmDidBlFcY1qo_xdLSgaJAsu9DAIqW2i8HiAbRC4TcI";
+
+test("textToHtml: link offer có mã thật → 2 nút Xác nhận / Từ chối mở trang kèm ?c=", () => {
+  const html = textToHtml(`Bạn vui lòng xác nhận nhận việc hoặc từ chối trước Thứ Sáu 04/12/2026 tại: https://tdgamestudio.com/offer/${OFFER_TOK}\nNếu có câu hỏi…`);
+  assert.ok(html.includes(`href="https://tdgamestudio.com/offer/${OFFER_TOK}?c=accept"`));
+  assert.ok(html.includes(`href="https://tdgamestudio.com/offer/${OFFER_TOK}?c=decline"`));
+  assert.ok(html.includes("✓ Xác nhận nhận việc"));
+  assert.ok(html.includes(">Từ chối<"));
+  // Link chữ vẫn còn làm dự phòng.
+  assert.ok(html.includes(`<a href="https://tdgamestudio.com/offer/${OFFER_TOK}"`));
+});
+
+test("textToHtml: link offer bị che / chỗ giữ → không dựng nút", () => {
+  for (const url of ["https://tdgamestudio.com/offer/••••••", "https://tdgamestudio.com/offer/…"]) {
+    const html = textToHtml(`Xác nhận tại: ${url}`);
+    assert.ok(!html.includes("?c=accept"), url);
+    assert.ok(!html.includes("Xác nhận nhận việc"), url);
+  }
+});
+
+test("textToHtml: các nút cũ (bài test, Meet) không đổi khi thêm nút offer", () => {
+  const html = textToHtml("Đề bài: https://tdgamestudio.com/test/tok123\nHọp: https://meet.google.com/x-y-z");
+  assert.ok(html.includes("Mở đề bài &amp; nộp bài"));
+  assert.ok(html.includes("Tham gia Google Meet"));
+  assert.ok(!html.includes("?c=accept"));
+});

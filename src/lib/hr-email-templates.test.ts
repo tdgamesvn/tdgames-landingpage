@@ -128,7 +128,7 @@ function legacyBuildDraft(input: DraftInput): { subject: string; text: string } 
           "- Chế độ đãi ngộ: Xem chi tiết trong file đính kèm",
         ].join("\n"),
         `File đính kèm “${v(o?.fileName)}”: mức lương, phụ cấp, thời gian thử việc, phúc lợi, giấy tờ cần chuẩn bị và lịch trình ngày đầu đi làm.`,
-        `Bạn vui lòng xác nhận nhận việc hoặc từ chối trước ${v(o?.confirmBy)} tại: https://tdgamestudio.com/offer/…\nNếu có câu hỏi về công việc, vị trí hay chế độ, bạn liên hệ:\n${o?.contact?.trim() || "Phòng Nhân sự · hiring@tdgamestudio.com"}`,
+        `Bạn vui lòng xác nhận nhận việc hoặc từ chối trước ${v(o?.confirmBy)} tại: https://tdgamestudio.com/offer/…\n\nNếu có câu hỏi về công việc, vị trí hay chế độ, bạn liên hệ:\n${o?.contact?.trim() || "Phòng Nhân sự · hiring@tdgamestudio.com"}`,
         "TD Games rất mong được chào đón bạn trở thành một phần của đội ngũ!",
         SIGNATURE_LEGACY,
       ].join("\n\n");
