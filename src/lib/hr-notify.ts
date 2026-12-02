@@ -20,6 +20,7 @@ import type { ScopeInput } from "@/lib/hr-scope";
 import { offerApprovalRecipients } from "@/lib/offer-letter-approval";
 import { referralNotifyTargets, type AmountIssue } from "@/lib/referral-commission";
 import { DEFAULT_ASSIGNEE_KEY } from "@/lib/hr-ref-codes";
+import { escapeDiscordText } from "@/lib/offer-response";
 
 export type NotifyStaffCtx = {
   staff: (RecipientStaff & { display_name: string })[];
@@ -541,7 +542,7 @@ export async function notifyOfferResponse(appId: string, choice: "accepted" | "d
     await notifyCandidate(appId, { event: "offer_response" }, ({ name, jobTitle }) => {
       const head = accepted ? `✅ ${name} đã XÁC NHẬN nhận việc` : `❌ ${name} đã TỪ CHỐI offer`;
       const lines = [jobTitle ? `${head} — ${jobTitle}` : head];
-      if (text) lines.push(`Lý do: ${text}`);
+      if (text) lines.push(`Lý do: ${escapeDiscordText(text)}`);
       return {
         content: lines.join("\n"),
         push: candidatePushPayload({

@@ -63,6 +63,7 @@ export type OfferView = {
 export function buildOfferView(input: {
   link: OfferLinkRow;
   offerStatus: string | null;
+  appStatus: string | null;
   todayVn: string;
   letter: { candidateName: string; jobTitle: string; startDate: string; startTime: string } | null;
   fullName: string;
@@ -71,7 +72,7 @@ export function buildOfferView(input: {
 }): OfferView {
   const { link, letter } = input;
   return {
-    state: offerLinkState(link, input.offerStatus, input.todayVn),
+    state: offerLinkState(link, input.offerStatus, input.todayVn, input.appStatus),
     candidate_name: letter?.candidateName.trim() || input.fullName.trim(),
     position: letter?.jobTitle.trim() || input.jobTitle.trim(),
     start: letter ? formatStartVi(letter.startDate, letter.startTime) : "",
@@ -80,4 +81,9 @@ export function buildOfferView(input: {
     answered_at: link.used_at,
     contact: input.contact,
   };
+}
+
+/** Lý do từ chối đưa vào Discord: gỡ markdown/link che (backslash trước ký tự đặc biệt), xuống dòng → dấu cách. */
+export function escapeDiscordText(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, " ").replace(/[*_~`|>\[\]()#\\]/g, "\\$&");
 }

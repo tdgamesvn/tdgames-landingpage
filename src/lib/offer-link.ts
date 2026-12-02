@@ -42,9 +42,17 @@ export type OfferLinkRow = {
   choice: "accepted" | "declined" | null;
 };
 
-/** answered: đã trả lời; closed: huỷ / quá hạn / offer không còn pending; còn lại open. So chuỗi YYYY-MM-DD = so ngày. */
-export function offerLinkState(link: OfferLinkRow, offerStatus: string | null, todayVn: string): "open" | "answered" | "closed" {
+/** Câu thay chỗ giữ link khi offer đã có kết quả (không tạo link). */
+export const OFFER_LINK_FALLBACK_TEXT = "(liên hệ HR để xác nhận)";
+
+/** answered: đã trả lời; closed: huỷ / quá hạn / offer không còn pending / hồ sơ không còn ở cột Offer; còn lại open. So chuỗi YYYY-MM-DD = so ngày. */
+export function offerLinkState(
+  link: OfferLinkRow,
+  offerStatus: string | null,
+  todayVn: string,
+  appStatus: string | null,
+): "open" | "answered" | "closed" {
   if (link.used_at) return "answered";
-  if (link.revoked_at || todayVn > link.expires_on || offerStatus !== "pending") return "closed";
+  if (link.revoked_at || todayVn > link.expires_on || offerStatus !== "pending" || appStatus !== "offer") return "closed";
   return "open";
 }

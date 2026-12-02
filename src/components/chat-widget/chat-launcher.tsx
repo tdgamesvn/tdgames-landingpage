@@ -8,7 +8,7 @@ import { getToken, pollThread } from "./chat-api";
 
 const ChatWidget = dynamic(() => import("./ChatWidget"), { ssr: false });
 
-const HIDDEN_PREFIXES = ["/admin", "/hr", "/crm"];
+const HIDDEN_PREFIXES = ["/admin", "/hr", "/crm", "/offer"];
 const GREET_KEY = "tdg_chat_greet_at";
 const GREET_DELAY_MS = 8000;
 const GREET_EVERY_MS = 7 * 86_400_000;

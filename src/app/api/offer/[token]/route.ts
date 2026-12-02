@@ -25,17 +25,18 @@ type Ctx = { params: Promise<{ token: string }> };
 // GET không bao giờ ghi DB; chỉ POST (nút trên trang, sau hộp hỏi lại) mới đổi kết quả offer.
 
 const NOT_FOUND = { error: "Link không hợp lệ" };
+const NO_STORE = { "Cache-Control": "no-store" };
 const NOT_OPEN = "Link không còn hiệu lực";
 
 /** Tối đa 10 lần trả lời / IP / 10 phút (in-memory). */
 const respondLimiter = createLimiter(10, 10 * 60_000);
 
-type AppRow = { id: string; full_name: string; offer_status: string | null; jobs: { title: string } | { title: string }[] | null };
+type AppRow = { id: string; full_name: string; status: string | null; offer_status: string | null; jobs: { title: string } | { title: string }[] | null };
 
 async function loadApp(appId: string): Promise<AppRow | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("applications")
-    .select("id, full_name, offer_status, jobs(title)")
+    .select("id, full_name, status, offer_status, jobs(title)")
     .eq("id", appId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -68,25 +69,27 @@ export async function GET(_request: Request, { params }: Ctx) {
   const { token } = await params;
   try {
     const link = await findOfferLink(token);
-    if (!link) return NextResponse.json(NOT_FOUND, { status: 404 });
+    if (!link) return NextResponse.json(NOT_FOUND, { status: 404, headers: NO_STORE });
     const app = await loadApp(link.application_id);
-    if (!app) return NextResponse.json(NOT_FOUND, { status: 404 });
+    if (!app) return NextResponse.json(NOT_FOUND, { status: 404, headers: NO_STORE });
     const [row, contact] = await Promise.all([loadOfferLetterRow(app.id), loadContact(app.id)]);
     const job = Array.isArray(app.jobs) ? app.jobs[0] : app.jobs;
     return NextResponse.json(
       buildOfferView({
         link,
         offerStatus: app.offer_status,
+        appStatus: app.status,
         todayVn: vnDateString(new Date()),
         letter: row?.data ?? null,
         fullName: app.full_name ?? "",
         jobTitle: job?.title ?? "",
         contact,
       }),
+      { headers: NO_STORE },
     );
   } catch (e) {
     console.error("[offer-link] GET lỗi:", e instanceof Error ? e.message : "unknown");
-    return NextResponse.json({ error: "Không tải được thông tin, vui lòng thử lại" }, { status: 500 });
+    return NextResponse.json({ error: "Không tải được thông tin, vui lòng thử lại" }, { status: 500, headers: NO_STORE });
   }
 }
 
@@ -96,7 +99,7 @@ async function currentState(token: string): Promise<"open" | "answered" | "close
     const link = await findOfferLink(token);
     if (!link) return "closed";
     const app = await loadApp(link.application_id);
-    return offerLinkState(link, app?.offer_status ?? null, vnDateString(new Date()));
+    return offerLinkState(link, app?.offer_status ?? null, vnDateString(new Date()), app?.status ?? null);
   } catch {
     return "closed";
   }
@@ -132,7 +135,7 @@ export async function POST(request: Request, { params }: Ctx) {
     console.error("[offer-link] POST đọc lỗi:", e instanceof Error ? e.message : "unknown");
     return NextResponse.json({ error: "Không lưu được, vui lòng thử lại" }, { status: 500 });
   }
-  const state = offerLinkState(link, app.offer_status, todayVn);
+  const state = offerLinkState(link, app.offer_status, todayVn, app.status);
   if (state !== "open") return NextResponse.json({ state, error: NOT_OPEN }, { status: 409 });
 
   // (1) Giữ mã: chỉ khi chưa dùng, chưa huỷ, chưa quá hạn — 2 request đua nhau chỉ 1 cái thắng.
@@ -162,6 +165,7 @@ export async function POST(request: Request, { params }: Ctx) {
     .update({ offer_status: choice, offer_status_at: now.toISOString() })
     .eq("id", app.id)
     .eq("offer_status", "pending")
+    .eq("status", "offer")
     .select("id");
   if (updErr || !updated?.length) {
     // Hoàn tác (1): trả mã về trạng thái chưa dùng.

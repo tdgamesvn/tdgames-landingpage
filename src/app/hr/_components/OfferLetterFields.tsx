@@ -329,7 +329,7 @@ export function OfferLetterFields(props: Props) {
             type="date"
             value={L.confirmBy}
             onChange={(x) => setL({ confirmBy: x })}
-            hint="Ghi trong mail offer, phải trước hoặc đúng ngày bắt đầu. Để trống = ngày soạn mail + 3 ngày làm việc; hạn đã qua sẽ tự đổi khi soạn mail."
+            hint="Ghi trong mail offer, phải trước ngày bắt đầu làm việc. Để trống = ngày soạn mail + 3 ngày làm việc; hạn đã qua sẽ tự đổi khi soạn mail."
           />
         </Group>
       )}

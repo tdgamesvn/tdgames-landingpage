@@ -6,6 +6,7 @@ import {
   MAX_REASON_CHARS,
   buildOfferView,
   buildResponseComment,
+  escapeDiscordText,
   offerContactText,
   parseChoiceBody,
   vnTimeStamp,
@@ -80,6 +81,7 @@ test("buildOfferView: dùng thư mời trước, rơi về hồ sơ; không lộ
   const v = buildOfferView({
     link,
     offerStatus: "pending",
+    appStatus: "offer",
     todayVn: "2026-12-02",
     letter: { candidateName: "Nguyễn Văn A", jobTitle: "2D Artist", startDate: "2026-12-14", startTime: "08:45" },
     fullName: "Nguyen Van A",
@@ -100,6 +102,7 @@ test("buildOfferView: dùng thư mời trước, rơi về hồ sơ; không lộ
   const v2 = buildOfferView({
     link: { ...link, used_at: "2026-12-03T02:00:00Z", choice: "declined" },
     offerStatus: "declined",
+    appStatus: "offer",
     todayVn: "2026-12-03",
     letter: null,
     fullName: "Nguyen Van A",
@@ -112,4 +115,11 @@ test("buildOfferView: dùng thư mời trước, rơi về hồ sơ; không lộ
   assert.equal(v2.start, "");
   assert.equal(v2.choice, "declined");
   assert.equal(v2.answered_at, "2026-12-03T02:00:00Z");
+});
+
+test("escapeDiscordText: gỡ markdown/link, xuống dòng → dấu cách", () => {
+  assert.equal(escapeDiscordText("[bấm](http://x.y) **đậm** _nghiêng_"), "\\[bấm\\]\\(http://x.y\\) \\*\\*đậm\\*\\* \\_nghiêng\\_");
+  assert.equal(escapeDiscordText("a\nb\r\n\nc"), "a b c");
+  assert.equal(escapeDiscordText("# tiêu đề > trích `mã` ~~x~~ ||ẩn|| \\"), "\\# tiêu đề \\> trích \\`mã\\` \\~\\~x\\~\\~ \\|\\|ẩn\\|\\| \\\\");
+  assert.equal(escapeDiscordText("Đã nhận việc nơi khác"), "Đã nhận việc nơi khác");
 });

@@ -9,7 +9,7 @@ import { redactEmailRow } from "@/lib/hr-scope";
 import { NO_OFFER_LETTER, offerFileName, resolveConfirmBy, validateOfferLetter, type OfferLetterData } from "@/lib/offer-letter";
 import { pdfErrorResponse, renderOfferLetterPdf } from "@/lib/offer-letter-pdf";
 import { loadOfferLetterRow, pdfUserKey } from "@/lib/offer-letter-store";
-import { OFFER_LINK_PLACEHOLDER, hashOfferToken, injectOfferLink, maskOfferLinks } from "@/lib/offer-link";
+import { OFFER_LINK_FALLBACK_TEXT, OFFER_LINK_PLACEHOLDER, hashOfferToken, injectOfferLink, maskOfferLinks } from "@/lib/offer-link";
 import { createOfferLink, revokeOfferLink, revokeOtherOfferLinks } from "@/lib/offer-link-store";
 import { canSendOffer, OFFER_NOT_APPROVED } from "@/lib/offer-letter-approval";
 
@@ -133,8 +133,13 @@ export async function POST(request: Request, { params }: Ctx) {
   let finalText = text;
   let offerLinkHash: string | null = null;
   let offerLinkWarning: string | null = null;
+  const offerResolved = app.offer_status === "accepted" || app.offer_status === "declined";
   if (kind === "offer" && offerAttachment) {
-    if (text.includes(OFFER_LINK_PLACEHOLDER)) {
+    if (text.includes(OFFER_LINK_PLACEHOLDER) && offerResolved) {
+      // Offer đã có kết quả: không tạo link (sẽ chết ngay), thay chỗ giữ link bằng câu an toàn.
+      finalText = text.split(OFFER_LINK_PLACEHOLDER).join(OFFER_LINK_FALLBACK_TEXT);
+      offerLinkWarning = "Offer đã có kết quả (Đã nhận/Từ chối) — mail không kèm link xác nhận";
+    } else if (text.includes(OFFER_LINK_PLACEHOLDER)) {
       try {
         const d = offerAttachment.snapshot;
         const expiresOn = resolveConfirmBy(d.confirmBy, new Date(), d.startDate).date;
@@ -184,6 +189,15 @@ export async function POST(request: Request, { params }: Ctx) {
     await revokeOtherOfferLinks(id, offerLinkHash).catch((e) =>
       console.error("[offer-link] huỷ mã cũ lỗi:", e instanceof Error ? e.message : "unknown"),
     );
+    // Hồ sơ chưa có kết quả offer (dữ liệu cũ) → đặt "Chờ trả lời" để link bấm được.
+    if (app.offer_status == null) {
+      const { error: pendErr } = await getSupabaseAdmin()
+        .from("applications")
+        .update({ offer_status: "pending", offer_status_at: new Date().toISOString() })
+        .eq("id", id)
+        .is("offer_status", null);
+      if (pendErr) console.error("[offer-link] đặt offer_status=pending lỗi:", pendErr.message);
+    }
   }
   const offer_link = kind === "offer" ? { created: offerLinkHash !== null, warning: offerLinkWarning } : undefined;
   // Mail đã đi rồi — lỗi ghi log không được báo "gửi thất bại" (HR sẽ gửi lại → trùng).

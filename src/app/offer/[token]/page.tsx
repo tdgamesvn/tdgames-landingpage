@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Thư mời nhận việc — TD Games",
   robots: { index: false, follow: false },
+  // Không gửi URL (có mã) sang trang khác qua Referer.
+  referrer: "no-referrer",
 };
 
 export default async function OfferPage({ params }: { params: Promise<{ token: string }> }) {

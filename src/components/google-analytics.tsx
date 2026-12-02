@@ -1,4 +1,7 @@
+"use client";
+
 import Script from "next/script";
+import { usePathname } from "next/navigation";
 
 // GA4 + (tuỳ chọn) Google Ads qua gtag.js. Không set env → không render gì.
 // NEXT_PUBLIC_* được inline lúc build → phải có trong .env trên VPS TRƯỚC khi build.
@@ -6,6 +9,9 @@ const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 const ADS_ID = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID;
 
 export default function GoogleAnalytics() {
+  // Trang /offer/<mã>: URL chứa mã trả lời offer → không nạp GA / Ads.
+  const pathname = usePathname() ?? "";
+  if (pathname === "/offer" || pathname.startsWith("/offer/")) return null;
   const ids = [GA_ID, ADS_ID].filter(Boolean) as string[];
   if (ids.length === 0) return null;
 
