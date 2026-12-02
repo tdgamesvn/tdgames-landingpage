@@ -111,9 +111,10 @@ test("validateOfferLetter: bắt buộc tên, chức danh, ngày bắt đầu, l
 
 test("validateOfferLetter: giới hạn số tiền, danh sách, độ dài", () => {
   assert.ok(validateOfferLetter(sample({ baseSalary: 1e10 + 1 })));
-  // Hạn xác nhận không được sau ngày bắt đầu (startDate mẫu = 2026-11-02).
+  // Hạn xác nhận phải trước ngày bắt đầu (startDate mẫu = 2026-11-02): bằng hoặc sau đều lỗi.
   assert.match(validateOfferLetter(sample({ confirmBy: "2026-11-03" })) ?? "", /Hạn xác nhận/);
-  assert.equal(validateOfferLetter(sample({ confirmBy: "2026-11-02" })), null);
+  assert.equal(validateOfferLetter(sample({ confirmBy: "2026-11-02" })), "Hạn xác nhận phải trước ngày bắt đầu làm việc");
+  assert.equal(validateOfferLetter(sample({ confirmBy: "2026-11-01" })), null);
   assert.equal(validateOfferLetter(sample({ baseSalary: 1e10 })), null);
   assert.ok(validateOfferLetter(sample({ allowances: [{ name: "X", amount: -1 }] })));
   assert.ok(validateOfferLetter(sample({ allowances: [{ name: "", amount: 100 }] })));
@@ -213,8 +214,8 @@ test("offerDraftFields: chuỗi đã định dạng cho mail; hạn trống → 
     fileName: "Thư mời nhận việc - Nguyễn Văn A.pdf",
   });
   assert.equal(offerDraftFields(sample({ confirmBy: "", startDate: "2026-11-16" }), "", new Date("2026-10-30T03:00:00Z")).fields.confirmBy, "Thứ Tư 04/11/2026");
-  // Ngày bắt đầu 02/11 sớm hơn +3 ngày làm việc (04/11) → kẹp về 01/11.
-  assert.equal(offerDraftFields(sample({ confirmBy: "" }), "", new Date("2026-10-30T03:00:00Z")).fields.confirmBy, "Chủ Nhật 01/11/2026");
+  // Ngày bắt đầu 02/11 (T2) sớm hơn +3 ngày làm việc (04/11) → kẹp về ngày làm việc trước đó (T6 30/10).
+  assert.equal(offerDraftFields(sample({ confirmBy: "" }), "", new Date("2026-10-30T03:00:00Z")).fields.confirmBy, "Thứ Sáu 30/10/2026");
   assert.equal(offerDraftFields(d, "", new Date("2026-10-28T03:00:00Z")).notice, null);
 });
 
@@ -237,9 +238,9 @@ test("resolveConfirmBy: hạn tự tính không vượt ngày bắt đầu", () 
   const now = new Date("2026-10-28T03:00:00Z"); // T4 28/10; +3 ngày làm việc = T2 02/11
   // Ngày bắt đầu xa → giữ +3 ngày làm việc.
   assert.equal(resolveConfirmBy("", now, "2026-11-16").date, "2026-11-02");
-  // Đúng bằng ngày bắt đầu vẫn được (≤ ngày bắt đầu).
-  assert.equal(resolveConfirmBy("", now, "2026-11-02").date, "2026-11-02");
-  // Ngày bắt đầu sớm hơn +3 ngày làm việc → ngày bắt đầu − 1.
+  // Ngày bắt đầu T2 02/11 → trần là ngày làm việc trước (T6 30/10), không phải 02/11 hay CN 01/11.
+  assert.equal(resolveConfirmBy("", now, "2026-11-02").date, "2026-10-30");
+  // Ngày bắt đầu sớm hơn +3 ngày làm việc → ngày làm việc trước ngày bắt đầu.
   assert.equal(resolveConfirmBy("", now, "2026-10-31").date, "2026-10-30");
   // … nhưng không trước hôm nay.
   assert.equal(resolveConfirmBy("", now, "2026-10-29").date, "2026-10-28");
@@ -255,6 +256,16 @@ test("resolveConfirmBy: hạn tự tính không vượt ngày bắt đầu", () 
   assert.equal(resolveConfirmBy("2026-10-29", now, "2026-10-31").date, "2026-10-29");
   // Ngày bắt đầu sai/trống → không kẹp.
   assert.equal(resolveConfirmBy("", now, "abc").date, "2026-11-02");
+});
+
+test("resolveConfirmBy: trần = ngày làm việc trước ngày bắt đầu, không trước hôm nay", () => {
+  assert.equal(resolveConfirmBy("", new Date("2026-11-30T03:00:00Z"), "2026-12-03").date, "2026-12-02");
+  // Bắt đầu T2 07/12, hôm nay T5 03/12 → T6 04/12.
+  assert.equal(resolveConfirmBy("", new Date("2026-12-03T03:00:00Z"), "2026-12-07").date, "2026-12-04");
+  const today = new Date("2026-12-03T03:00:00Z");
+  for (const start of ["2026-12-03", "2026-12-04"]) {
+    assert.ok(resolveConfirmBy("", today, start).date >= "2026-12-03");
+  }
 });
 
 test("offerSalaryLines: không phụ cấp → 1 dòng, nhãn tuỳ chỉnh + NET", () => {

@@ -442,7 +442,7 @@ export function validateOfferLetter(data: OfferLetterData): string | null {
   const limits = validateOfferLetterLimits(data);
   if (limits) return limits;
   // So chuỗi YYYY-MM-DD = so ngày.
-  if (data.confirmBy && data.confirmBy > data.startDate) return "Hạn xác nhận phải trước hoặc đúng ngày bắt đầu làm việc";
+  if (data.confirmBy && data.confirmBy >= data.startDate) return "Hạn xác nhận phải trước ngày bắt đầu làm việc";
   return null;
 }
 
@@ -476,18 +476,28 @@ export function addDays(date: string, n: number): string {
   return toIsoDate(d);
 }
 
+/** Ngày làm việc (T2–T6) liền trước `date`. */
+export function prevWorkingDay(date: string): string {
+  if (!isValidDate(date)) return date;
+  const d = new Date(`${date}T00:00:00Z`);
+  do {
+    d.setUTCDate(d.getUTCDate() - 1);
+  } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Hạn xác nhận dùng khi soạn mail: trống → hôm nay (giờ VN) + 3 ngày làm việc;
  * đã lưu nhưng đã qua → tính lại từ hôm nay và trả `notice` để báo người gửi.
- * Hạn tự tính không vượt ngày bắt đầu: ngày bắt đầu sớm hơn → ngày bắt đầu − 1 (không trước hôm nay);
- * ngày bắt đầu là hôm nay / đã qua → hôm nay.
+ * Hạn tự tính phải trước ngày bắt đầu: trần = ngày làm việc liền trước ngày bắt đầu (không trước hôm nay);
+ * ngày bắt đầu là hôm nay / ngày mai / đã qua → hôm nay.
  */
 export function resolveConfirmBy(saved: string, today: Date, startDate = ""): { date: string; notice: string | null } {
   const todayVn = vnDateString(today);
   let fresh = addWorkingDays(todayVn, 3);
-  if (isValidDate(startDate) && fresh > startDate) {
-    const dayBefore = addDays(startDate, -1);
-    fresh = startDate <= todayVn || dayBefore < todayVn ? todayVn : dayBefore;
+  if (isValidDate(startDate)) {
+    const ceiling = prevWorkingDay(startDate);
+    if (fresh > ceiling) fresh = ceiling < todayVn ? todayVn : ceiling;
   }
   if (!isValidDate(saved)) return { date: fresh, notice: null };
   if (saved < todayVn) return { date: fresh, notice: `Hạn xác nhận đã qua — đã tự đổi thành ${formatDateVi(fresh)}` };

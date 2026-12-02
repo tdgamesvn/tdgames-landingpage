@@ -1,6 +1,9 @@
 // Logic thuần (không I/O) cho khối Onboard người mới trong /hr.
 import type { HrRole, PermissionKey } from "./hr-permissions.ts";
-import { addWorkingDays, isValidDate } from "./offer-letter.ts";
+import { addWorkingDays, isValidDate, prevWorkingDay } from "./offer-letter.ts";
+
+// Giữ đường import cũ cho nơi khác (hàm nằm ở offer-letter.ts để tránh import vòng).
+export { prevWorkingDay };
 
 const SHORT_WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
@@ -89,15 +92,6 @@ export function itemsFromTemplate(t: OnboardTemplateItem[]): OnboardItem[] {
 
 export function onboardingProgress(items: OnboardItem[]): { done: number; total: number } {
   return { done: items.filter((x) => x.done_at !== null).length, total: items.length };
-}
-
-export function prevWorkingDay(date: string): string {
-  if (!isValidDate(date)) return date;
-  const d = new Date(`${date}T00:00:00Z`);
-  do {
-    d.setUTCDate(d.getUTCDate() - 1);
-  } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
-  return d.toISOString().slice(0, 10);
 }
 
 export function reminderDates(startDate: string): Record<OnboardStage, string> {
