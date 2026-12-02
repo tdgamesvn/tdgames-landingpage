@@ -116,9 +116,11 @@ export function dueReminders(i: {
 }
 
 /** Mail nhắc ứng viên: từ 08:00 VN ngày làm việc liền trước ngày đi làm; đặt muộn thì vẫn gửi cho đến hết ngày trước ngày đi làm. */
+/** Mail nhắc ứng viên: từ 08:00 VN của 2 ngày làm việc trước ngày đi làm (sếp chốt 02/12) tới trước ngày đi làm.
+ *  Nhận offer / đặt ngày muộn hơn mốc đó → gửi ở lần cron kế tiếp; mỗi ngày đi làm chỉ 1 mail (giữ chỗ ở hr_candidate_reminders). */
 export function candidateReminderDue(i: { startDate: string | null; todayVn: string; minutesVn: number }): boolean {
   if (!i.startDate || !isValidDate(i.startDate) || i.minutesVn < 480) return false;
-  return prevWorkingDay(i.startDate) <= i.todayVn && i.todayVn < i.startDate;
+  return prevWorkingDay(prevWorkingDay(i.startDate)) <= i.todayVn && i.todayVn < i.startDate;
 }
 
 /** Nhắc HR chưa mời Platform: từ 3 ngày làm việc trước ngày đi làm (= hrAlertDate, tính lại ở đây để khỏi vòng import với hr-platform-bridge). */

@@ -140,13 +140,19 @@ test("parseReminded: giữ accounts_auto hợp lệ, bỏ khi sai kiểu", () =>
   assert.deepEqual(parseReminded({ accounts_auto: { at: 5, for_date: "x" } }), {});
 });
 
-test("candidateReminderDue: đi làm T2 07/12 → từ T6 04/12 08:00; không 07:59, không đúng ngày đi làm", () => {
+test("candidateReminderDue: đi làm T2 07/12 → từ T5 03/12 08:00 (2 ngày làm việc trước); không 07:59, không T4 02/12, không đúng ngày đi làm", () => {
   const s = "2026-12-07";
-  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-04", minutesVn: 480 }), true);
-  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-04", minutesVn: 479 }), false);
-  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-03", minutesVn: 600 }), false);
+  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-03", minutesVn: 480 }), true);
+  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-03", minutesVn: 479 }), false);
+  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-02", minutesVn: 600 }), false);
+  assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-04", minutesVn: 600 }), true);
   assert.equal(candidateReminderDue({ startDate: s, todayVn: "2026-12-07", minutesVn: 600 }), false);
   assert.equal(candidateReminderDue({ startDate: null, todayVn: "2026-12-04", minutesVn: 600 }), false);
+});
+test("candidateReminderDue: đi làm T4 09/12 → từ T2 07/12; nhận offer muộn (hôm nay T3 08/12) vẫn gửi", () => {
+  assert.equal(candidateReminderDue({ startDate: "2026-12-09", todayVn: "2026-12-04", minutesVn: 600 }), false);
+  assert.equal(candidateReminderDue({ startDate: "2026-12-09", todayVn: "2026-12-07", minutesVn: 600 }), true);
+  assert.equal(candidateReminderDue({ startDate: "2026-12-09", todayVn: "2026-12-08", minutesVn: 1300 }), true);
 });
 test("candidateReminderDue: ngày đặt muộn (hôm nay T3, đi làm T4) → true", () => {
   assert.equal(candidateReminderDue({ startDate: "2026-12-02", todayVn: "2026-12-01", minutesVn: 900 }), true);
