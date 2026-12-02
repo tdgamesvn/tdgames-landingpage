@@ -72,7 +72,7 @@ test("buildReminderVars: todo theo trạng thái Platform, không có link", () 
   const v = buildReminderVars({ startDate: "2026-12-07", todayVn: "2026-12-04", offer, status, contact: "" });
   assert.match(v.todo, /an@tdgamestudio\.com/);
   const d = buildDraft({ kind: "onboard_reminder", candidateName: "An", jobTitle: "Artist", reminder: v });
-  assert.doesNotMatch(d.text, /#join|https?:\/\/(?!tdgamestudio\.com)/);
+  assert.doesNotMatch(d.text, /#join|https?:\/\/(?!tdgamestudio\.com|clickup\.com\/)/);
 });
 
 test("isOnboardReminderEnabled: chỉ true mới bật", () => {

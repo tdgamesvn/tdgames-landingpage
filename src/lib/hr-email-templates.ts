@@ -199,7 +199,7 @@ export const DEFAULT_TEMPLATES: Record<CandidateEmailKind, EmailTemplate> = {
     body: [
       "Chào {ten_ung_vien},",
       "TD Games rất mong được gặp bạn lúc {ngay_bat_dau} tại {dia_diem}.",
-      "Để ngày đầu suôn sẻ, bạn hoàn tất giúp trước khi đến:\n{viec_can_lam}",
+      "Để ngày đầu suôn sẻ, bạn hoàn tất giúp trước khi đến:\n{viec_can_lam}\n- Tạo tài khoản ClickUp (công cụ quản lý công việc của team) tại https://clickup.com/ bằng email công việc, để team thêm bạn vào không gian làm việc trước ngày đầu.",
       "Giấy tờ cần chuẩn bị: {giay_to}",
       "Lịch ngày đầu:\n{lich_ngay_dau}",
       "Nếu cần hỗ trợ, bạn liên hệ: {nguoi_lien_he}",
