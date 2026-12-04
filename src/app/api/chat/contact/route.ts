@@ -17,6 +17,6 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as { name?: unknown; email?: unknown };
   const email = typeof b.email === "string" ? b.email.trim().slice(0, 200) : "";
   if (!isValidEmail(email)) return err(400, "invalid_email");
-  await setContact(thread, cleanText(b.name, MAX_NAME), email);
+  await setContact(thread, cleanText(b.name, MAX_NAME), email, ipOf(req));
   return NextResponse.json({ ok: true });
 }

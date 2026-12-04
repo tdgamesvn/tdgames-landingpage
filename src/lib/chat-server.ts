@@ -279,11 +279,17 @@ export async function addVisitorMessage(
   return inserted;
 }
 
-export async function setContact(thread: ChatThreadRow, name: string | null, email: string): Promise<void> {
+export async function setContact(thread: ChatThreadRow, name: string | null, email: string, ip?: string | null): Promise<void> {
   const now = new Date().toISOString();
   await db()
     .from("chat_threads")
-    .update({ name: name ?? thread.name, email: email.toLowerCase(), updated_at: now })
+    .update({
+      name: name ?? thread.name,
+      email: email.toLowerCase(),
+      updated_at: now,
+      // IP người nhập email (băm) — giới hạn mail hỏi nhu cầu tự động theo IP (ackWaitingChats).
+      ...(ip ? { contact_ip_hash: hashToken(`ip:${ip}`) } : {}),
+    })
     .eq("id", thread.id);
   await insertMessages([
     { thread_id: thread.id, sender: "system", kind: "contact_form", body: `${name ? `${name} · ` : ""}${email.toLowerCase()}` },
@@ -469,7 +475,7 @@ export async function remindWaitingChats(now = new Date()): Promise<number> {
 export async function ackWaitingChats(now = new Date()): Promise<number> {
   const { data, error } = await db()
     .from("chat_threads")
-    .select(`${THREAD_COLS}, lead_ack_status`)
+    .select(`${THREAD_COLS}, lead_ack_status, contact_ip_hash`)
     .eq("audience", "client")
     .eq("status", "open")
     .eq("needs_human", true)
@@ -481,7 +487,7 @@ export async function ackWaitingChats(now = new Date()): Promise<number> {
     .limit(50);
   if (error) throw new Error(`ackWaitingChats: ${error.message}`);
   let handled = 0;
-  for (const t of pickChatAcks((data ?? []) as unknown as (ChatThreadRow & ChatAckThread)[], now)) {
+  for (const t of pickChatAcks((data ?? []) as unknown as (ChatThreadRow & ChatAckThread & { contact_ip_hash: string | null })[], now)) {
     // Giành luồng (2 lần cron chồng nhau chỉ 1 lần xử lý).
     const { data: won } = await db()
       .from("chat_threads")
@@ -504,13 +510,9 @@ export async function ackWaitingChats(now = new Date()): Promise<number> {
       const w = await writeChatAck(t.name || "", messages);
       if ("skip" in w) {
         await setStatus("skipped");
-        await say(`⏭ Không gửi mail hỏi nhu cầu cho **${safeWho}** (AI: ${w.skip.replace(/[@`*_~|>]/g, "").slice(0, 100)})`);
-        continue;
-      }
-      if ("error" in w) {
-        await setStatus("error");
-        await say(`❌ AI không viết được mail hỏi nhu cầu cho **${safeWho}** — sếp trả lời tay giúp`);
-        console.error("[chat ack] AI lỗi:", w.error);
+        await say(
+          `⏭ AI cho rằng **${safeWho}** không phải khách (${w.skip.replace(/[@`*_~|>]/g, "").slice(0, 100)}) nên KHÔNG gửi mail hỏi nhu cầu — nếu là khách, sếp trả lời tay giúp`,
+        );
         continue;
       }
       const message = chatLeadMessage(messages) || "(chat)";
@@ -534,7 +536,9 @@ export async function ackWaitingChats(now = new Date()): Promise<number> {
       }
       const r = await sendLeadAck(
         { id: String(lead.id), name: t.name || "", email: t.email!, service: "Chat inquiry", budget: null, message },
-        `chat:${t.id}`,
+        // Giới hạn theo IP người nhập email (3 mail/giờ/IP, chung luật form báo giá) — không cho 1 người tạo nhiều
+        // luồng để mượn hộp mail của sếp gửi tới địa chỉ lạ. Luồng thiếu IP (cũ) → khoá theo luồng.
+        t.contact_ip_hash ? `chatip:${t.contact_ip_hash}` : `chat:${t.id}`,
         Date.now(),
         w.mail,
       );

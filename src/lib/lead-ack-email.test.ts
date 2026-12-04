@@ -103,3 +103,16 @@ test("link Gmail đúng tài khoản", () => {
   assert.equal(new URL(gmailComposeUrl("a@b.com")).searchParams.has("su"), false);
   assert.match(gmailThreadUrl("a+1@b.com"), /#search\/a%2B1%40b\.com$/);
 });
+
+// ── Khách chat: AI lỗi → mail mẫu KHÔNG trích lại tin khách (2026-12-04) ──
+test("buildLeadAckEmail quote:false: không trích tin khách, vẫn nhận đúng ngôn ngữ", () => {
+  const en = buildLeadAckEmail({ name: "Jovin", service: "Other", message: "need character animations [link](x)" }, { quote: false });
+  assert.doesNotMatch(en.text, /Your message:/);
+  assert.doesNotMatch(en.text, /character animations/);
+  assert.equal(en.lang, "en");
+  const vi = buildLeadAckEmail({ name: "Minh", service: "Other", message: "cần làm 20 symbol cho game slot" }, { quote: false });
+  assert.equal(vi.lang, "vi");
+  assert.doesNotMatch(vi.text, /Nội dung anh\/chị đã gửi/);
+  // Mặc định (form báo giá) vẫn trích như cũ.
+  assert.match(buildLeadAckEmail({ name: "A", service: "Other", message: "hello there" }).text, /Your message:/);
+});

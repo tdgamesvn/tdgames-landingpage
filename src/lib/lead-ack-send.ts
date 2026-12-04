@@ -56,12 +56,13 @@ const ackModels = () => [...new Set([process.env.AI_MODEL || FALLBACK_MODEL, pro
 
 /**
  * Mail hỏi nhu cầu cho khách chat (2026-12-04): AI đọc đoạn chat. AI bảo không phải khách → `skip`.
- * Cả 2 model lỗi / nháp không qua kiểm tra → `error` (KHÔNG rơi về mail mẫu: đoạn chat có thể là người xin việc).
+ * Cả 2 model lỗi / nháp không qua kiểm tra → mail mẫu không trích tin khách (sếp chốt: khách quan trọng hơn,
+ * ứng viên lỡ nhận mail mẫu cũng không sao).
  */
 export async function writeChatAck(
   name: string,
   messages: AckMessage[],
-): Promise<{ mail: WrittenAck } | { skip: string } | { error: string }> {
+): Promise<{ mail: WrittenAck } | { skip: string }> {
   const user = buildChatAckUserMessage(name, messages);
   const notes: string[] = [];
   for (const model of ackModels()) {
@@ -74,7 +75,14 @@ export async function writeChatAck(
       notes.push(e instanceof Error ? e.message : String(e));
     }
   }
-  return { error: notes.join(" | ") || "AI không viết được" };
+  const visitorText = messages.filter((m) => m.sender === "visitor").map((m) => m.body).join("\n");
+  return {
+    mail: {
+      ...buildLeadAckEmail({ name, service: "Other", message: visitorText }, { quote: false }),
+      writer: "template",
+      note: notes.join(" | ") || "AI không viết được",
+    },
+  };
 }
 
 /** AI viết (model chính → dự phòng); nháp không qua kiểm tra hoặc cả 2 model lỗi → mail mẫu. */

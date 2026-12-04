@@ -38,6 +38,7 @@ export default function ChatWidget({ resumeToken, onClose }: { resumeToken: stri
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [contactMode, setContactMode] = useState<ContactMode>(null);
+  const [askedForPerson, setAskedForPerson] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -132,9 +133,12 @@ export default function ChatWidget({ resumeToken, onClose }: { resumeToken: stri
       merge(r.messages);
       setThread(r.thread);
       setPending(null);
-      if (!r.thread.hasEmail && !askedOptional) {
+      // Chưa có email: hỏi 1 lần sau tin đầu; bấm "gọi người" thì hỏi lại (đã bỏ qua trước đó vẫn hỏi) — team có thể
+      // không kịp trả lời trong chat, có email mới gửi được câu trả lời (sếp chốt 2026-12-04: không để mất khách).
+      if (!r.thread.hasEmail && (!askedOptional || p.kind === "talk_to_person")) {
         setContactMode("optional");
         setAskedOptional(true);
+        setAskedForPerson(p.kind === "talk_to_person");
       }
     } catch (e) {
       if (e instanceof ChatError && e.code === "email_required") {
@@ -283,7 +287,11 @@ export default function ChatWidget({ resumeToken, onClose }: { resumeToken: stri
         {contactMode && (
           <form onSubmit={onContact} className="mt-1 flex flex-col gap-2 rounded-xl border border-zinc-200 bg-white p-3 text-[12.5px]">
             <p className="text-zinc-700">
-              {contactMode === "required" ? OFFLINE_NOTE : "Leave your name & email so we can reply even if you leave this page."}
+              {contactMode === "required"
+                ? OFFLINE_NOTE
+                : askedForPerson
+                  ? "Our team will reply here as soon as possible. Leave your email so we can get back to you even if you leave this page."
+                  : "Leave your name & email so we can reply even if you leave this page."}
             </p>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name (optional)" maxLength={80} className="rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-[#f59e0b]" />
             <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email" required maxLength={200} className="rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-[#f59e0b]" />

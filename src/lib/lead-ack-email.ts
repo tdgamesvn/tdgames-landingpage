@@ -75,15 +75,19 @@ export const LEAD_ACK_FOOTER_EN =
 export const LEAD_ACK_FOOTER_VI =
   "Anh/chị nhận email này vì địa chỉ này được nhập vào form liên hệ trên tdgamestudio.com.";
 
-export function buildLeadAckEmail(lead: {
-  name: string;
-  service: string;
-  message: string;
-}): { subject: string; text: string; lang: "en" | "vi" } {
+export function buildLeadAckEmail(
+  lead: {
+    name: string;
+    service: string;
+    message: string;
+  },
+  /** quote:false — không trích lại tin khách (khách chat: không để mail của sếp chuyển nguyên văn chữ lạ đi). */
+  opts: { quote?: boolean } = {},
+): { subject: string; text: string; lang: "en" | "vi" } {
   const name = safeGreetingName(lead.name);
   const vi = isVietnamese(lead.name, lead.message);
   const other = lead.service === "Other";
-  const quote = lead.message.trim() ? quoteMessage(lead.message) : "";
+  const quote = opts.quote !== false && lead.message.trim() ? quoteMessage(lead.message) : "";
 
   if (vi) {
     const parts = [
