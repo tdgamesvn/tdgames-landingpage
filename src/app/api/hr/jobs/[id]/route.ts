@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const EDITABLE_JOB_COLUMNS = [
   "title", "type", "location", "level", "salary", "rate_per_hour", "summary", "description",
   "categories", "requirements", "responsibilities", "nice_to_have", "skills", "image_url", "is_active",
-  "accepts_freelance", "leader_user_id", "apply_deadline",
+  "accepts_freelance", "leader_user_id", "apply_deadline", "is_filled",
 ] as const;
 
 export async function PATCH(
@@ -39,12 +39,22 @@ export async function PATCH(
   if (unknownKey) return NextResponse.json({ error: `Không được sửa trường ${unknownKey}` }, { status: 400 });
   const keys = Object.keys(body);
   const hasLeader = "leader_user_id" in body;
-  const hasOther = keys.some((k) => k !== "leader_user_id");
+  const hasFilled = "is_filled" in body;
+  const hasOther = keys.some((k) => k !== "leader_user_id" && k !== "is_filled");
   if (hasLeader && !ctx.perms.has("jobs.assign_leader")) {
     return NextResponse.json({ error: "Bạn không có quyền gán Leader" }, { status: 403 });
   }
-  if ((hasOther || !hasLeader) && !ctx.perms.has("jobs.manage")) {
+  // "Đã tuyển đủ" đi cùng hộp thoại close-out (apps.edit) → apps.edit hoặc jobs.manage đều được bật/tắt.
+  if (hasFilled && !ctx.perms.has("jobs.manage") && !ctx.perms.has("apps.edit")) {
     return NextResponse.json({ error: "Bạn không có quyền làm việc này" }, { status: 403 });
+  }
+  if ((hasOther || (!hasLeader && !hasFilled)) && !ctx.perms.has("jobs.manage")) {
+    return NextResponse.json({ error: "Bạn không có quyền làm việc này" }, { status: 403 });
+  }
+  // Cờ "Đã tuyển đủ" (2026-12-04): job vẫn hiện trên /careers; đơn mới → Lưu hồ sơ + mail position_filled.
+  if (hasFilled) {
+    if (typeof body.is_filled !== "boolean") return NextResponse.json({ error: "is_filled phải là true/false" }, { status: 400 });
+    body.filled_at = body.is_filled ? new Date().toISOString() : null;
   }
 
   const inScopeJob = await jobInScope(ctx, id).catch(() => undefined);

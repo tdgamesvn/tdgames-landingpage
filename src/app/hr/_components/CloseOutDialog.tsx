@@ -13,6 +13,7 @@ import { hrFetch, useHrSession } from "./HrSession";
 import { KIND_LABEL } from "@/lib/hr-email";
 import { CLOSE_OUT_CHUNK, TALENT_POOL_STATUS } from "@/lib/hr-close-out";
 import { formatInterviewTime } from "@/lib/interview-schedule";
+import type { Job } from "@/app/admin/_lib/types";
 
 type Candidate = { id: string; name: string; status: string; created_at: string; has_email: boolean };
 type Info = {
@@ -39,6 +40,7 @@ export default function CloseOutDialog({
   statusLabel,
   onClose,
   onMoved,
+  onFilled,
 }: {
   jobId: string;
   /** Bỏ khỏi danh sách (ứng viên vừa nhận offer). */
@@ -47,6 +49,8 @@ export default function CloseOutDialog({
   onClose: () => void;
   /** Hồ sơ đã chuyển sang Lưu hồ sơ — cập nhật danh sách tại chỗ. */
   onMoved: (ids: string[], status: string) => void;
+  /** Job vừa được đánh dấu "Đã tuyển đủ" (is_filled) — cập nhật thẻ job tại chỗ. */
+  onFilled?: (job: Job) => void;
 }) {
   const { can } = useHrSession();
   const canMail = can("emails.send");
@@ -59,6 +63,8 @@ export default function CloseOutDialog({
   const [results, setResults] = useState<Result[] | null>(null);
   // Tiến độ khi chạy theo lô: số hồ sơ đã xử lý / tổng.
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  // Đã bật cờ "Đã tuyển đủ" cho job (job vẫn nhận đơn; đơn mới → Lưu hồ sơ + mail báo).
+  const [filled, setFilled] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -105,19 +111,45 @@ export default function CloseOutDialog({
     });
   }
 
+  /** Bật cờ "Đã tuyển đủ" của job (lỗi → throw). */
+  async function markFilled() {
+    const res = await hrFetch(`/api/hr/jobs/${jobId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ is_filled: true }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Không đánh dấu được job đã tuyển đủ: ${j.error ?? `HTTP ${res.status}`}`);
+    setFilled(true);
+    if (j.job) onFilled?.(j.job as Job);
+  }
+
+  async function markOnly() {
+    setRunning(true);
+    setRunError("");
+    try {
+      await markFilled();
+    } catch (e) {
+      setRunError(e instanceof Error ? e.message : "Không thực hiện được");
+    } finally {
+      setRunning(false);
+    }
+  }
+
   async function run() {
     if (!info || chosen.length === 0) return;
     const ask = mailCount > 0
-      ? `Gửi mail “${KIND_LABEL.position_filled}” tới ${mailCount} ứng viên${info.mode === "live" ? " (GỬI THẬT)" : ""} và chuyển ${chosen.length} hồ sơ sang Lưu hồ sơ?`
-      : `Chuyển ${chosen.length} hồ sơ sang Lưu hồ sơ (không gửi mail)?`;
+      ? `Đánh dấu job đã tuyển đủ, gửi mail “${KIND_LABEL.position_filled}” tới ${mailCount} ứng viên${info.mode === "live" ? " (GỬI THẬT)" : ""} và chuyển ${chosen.length} hồ sơ sang Lưu hồ sơ?`
+      : `Đánh dấu job đã tuyển đủ và chuyển ${chosen.length} hồ sơ sang Lưu hồ sơ (không gửi mail)?`;
     if (!confirm(ask)) return;
     setRunning(true);
     setRunError("");
     const ids = chosen.map((c) => c.id);
     const acc: Result[] = [];
-    setProgress({ done: 0, total: ids.length });
     // Lô nhỏ, lần lượt: mỗi request ngắn (không chạm timeout proxy). Lô lỗi → dừng, giữ kết quả các lô trước.
     try {
+      await markFilled();
+      setProgress({ done: 0, total: ids.length });
       for (let i = 0; i < ids.length; i += CLOSE_OUT_CHUNK) {
         const res = await hrFetch(`/api/hr/jobs/${jobId}/close-out`, {
           method: "POST",
@@ -172,8 +204,17 @@ export default function CloseOutDialog({
 
         {info && !results && (
           <>
+            <p className="text-[12px] text-white/50">
+              Job vẫn hiện trên website và vẫn nhận đơn; ai nộp thêm sẽ vào Lưu hồ sơ và nhận mail “{KIND_LABEL.position_filled}”. Mở lại bằng nút “Tuyển lại” ở tab Jobs.
+            </p>
             {info.candidates.length === 0 ? (
-              <p className="text-[13px] text-white/60">Job này không còn ứng viên nào đang mở.</p>
+              filled ? (
+                <p role="status" className="text-[13px] text-white/80">
+                  <CircleCheck className="hr-ico" /> Đã đánh dấu job đã tuyển đủ.
+                </p>
+              ) : (
+                <p className="text-[13px] text-white/60">Job này không còn ứng viên nào đang mở.</p>
+              )
             ) : (
               <div className="space-y-1.5">
                 <label className="flex items-center gap-2 text-xs text-white/60">
@@ -258,8 +299,18 @@ export default function CloseOutDialog({
 
         <div className="flex items-center justify-end gap-2 pt-1">
           <button onClick={onClose} disabled={running} className="hr-secondary-btn">
-            {results ? "Đóng" : "Huỷ"}
+            {results || filled ? "Đóng" : "Huỷ"}
           </button>
+          {info && !results && info.candidates.length === 0 && !filled && (
+            <button
+              onClick={() => void markOnly()}
+              disabled={running}
+              className="hr-primary-btn inline-flex items-center gap-1.5 px-5 py-2"
+            >
+              <CircleCheck className="hr-ico" />
+              {running ? "Đang xử lý…" : "Đánh dấu đã tuyển đủ"}
+            </button>
+          )}
           {info && !results && info.candidates.length > 0 && (
             <button
               onClick={() => void run()}

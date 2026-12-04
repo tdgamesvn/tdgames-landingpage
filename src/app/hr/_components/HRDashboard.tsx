@@ -2535,6 +2535,21 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
     } finally { setToggling(null); }
   }
 
+  async function reopenHiring(job: Job) {
+    if (!confirm(`Mở tuyển lại “${job.title}”? Ứng viên nộp mới sẽ vào cột New như bình thường.`)) return;
+    setToggling(job.id);
+    try {
+      const res = await hrFetch(`/api/hr/jobs/${job.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ is_filled: false }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) onUpdate(json.job as Job);
+      else alert(json.error ?? `HTTP ${res.status}`);
+    } finally { setToggling(null); }
+  }
+
   async function deleteJob(id: string) {
     if (!confirm("Delete this job? This cannot be undone.")) return;
     const res = await hrFetch(`/api/hr/jobs/${id}`, {
@@ -2625,6 +2640,11 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
                 {job.accepts_freelance && (
                   <span className="ml-2 rounded-full border border-amber-500/30 px-2 py-0.5 text-[10px] text-amber-400/80">Nhận freelancer</span>
                 )}
+                {job.is_filled && (
+                  <span
+                    title="Job vẫn hiện trên website; ai nộp thêm vào Lưu hồ sơ + nhận mail báo đã tuyển đủ"
+                    className="ml-2 rounded-full border border-teal-500/40 px-2 py-0.5 text-[10px] text-teal-300">Đã tuyển đủ</span>
+                )}
               </div>
 
               {/* Actions */}
@@ -2700,14 +2720,22 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
                 </button>
                 )}
 
-                {/* Báo đã tuyển đủ: mail "Vị trí đã tuyển đủ" + chuyển ứng viên đang mở sang Lưu hồ sơ */}
-                {can("apps.edit") && (
+                {/* Đã tuyển đủ: bật cờ job + mail "Vị trí đã tuyển đủ" + chuyển ứng viên đang mở sang Lưu hồ sơ.
+                    Job đã đủ → "Tuyển lại" (tắt cờ, không mail). */}
+                {can("apps.edit") && (job.is_filled ? (
+                  <button
+                    onClick={() => void reopenHiring(job)}
+                    disabled={toggling === job.id}
+                    className="rounded-lg border border-white/15 px-3 py-1 text-[10px] text-white/60 hover:bg-white/5 transition-colors disabled:opacity-40">
+                    <RotateCcw className="hr-ico" />Tuyển lại
+                  </button>
+                ) : (
                   <button
                     onClick={() => setCloseOutId(job.id)}
                     className="rounded-lg border border-white/15 px-3 py-1 text-[10px] text-white/60 hover:bg-white/5 transition-colors">
                     <CircleCheck className="hr-ico" />Đã tuyển đủ
                   </button>
-                )}
+                ))}
 
                 {/* Bài test */}
                 <button
@@ -2774,6 +2802,7 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
           statusLabel={(k) => S.label(k as ApplicationStatus)}
           onClose={() => setCloseOutId(null)}
           onMoved={(ids, status) => moveApps(ids, status as ApplicationStatus)}
+          onFilled={onUpdate}
         />
       )}
 

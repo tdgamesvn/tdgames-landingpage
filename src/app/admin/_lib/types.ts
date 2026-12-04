@@ -133,6 +133,9 @@ export type Job = {
   apply_deadline?: string | null;
   /** Tài khoản Leader phụ trách job (hr_users.id). */
   leader_user_id?: string | null;
+  /** Đã tuyển đủ (2026-12-04): job vẫn hiện trên web, đơn mới → Lưu hồ sơ + mail position_filled. */
+  is_filled?: boolean;
+  filled_at?: string | null;
 };
 
 /** Đề test của job (file R2 hoặc link ngoài). */
