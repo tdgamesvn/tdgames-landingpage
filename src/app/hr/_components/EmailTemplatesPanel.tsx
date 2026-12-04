@@ -61,6 +61,8 @@ export default function EmailTemplatesPanel() {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   // Công tắc tự gửi mail "Cảm ơn ứng tuyển" (null = chưa tải).
   const [autoAck, setAutoAck] = useState<boolean | null>(null);
+  // Công tắc tự đóng hồ sơ quá 5 ngày làm việc chưa phản hồi (mail "Hết hạn phản hồi").
+  const [autoExpire, setAutoExpire] = useState<boolean | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
   const lastField = useRef<"subject" | "body">("body");
@@ -87,18 +89,23 @@ export default function EmailTemplatesPanel() {
       .then(readJson)
       .then((j) => alive && typeof j.enabled === "boolean" && setAutoAck(j.enabled))
       .catch(() => {});
+    hrFetch("/api/hr/email-templates/auto-expire")
+      .then(readJson)
+      .then((j) => alive && typeof j.enabled === "boolean" && setAutoExpire(j.enabled))
+      .catch(() => {});
     return () => {
       alive = false;
     };
   }, []);
 
-  async function toggleAutoAck() {
-    if (autoAck === null) return;
-    const next = !autoAck;
+  async function toggleAuto(which: "ack" | "expire") {
+    const current = which === "ack" ? autoAck : autoExpire;
+    if (current === null) return;
+    const next = !current;
     setBusy(true);
     setNotice(null);
     try {
-      const res = await hrFetch("/api/hr/email-templates/auto-ack", {
+      const res = await hrFetch(`/api/hr/email-templates/auto-${which}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ enabled: next }),
@@ -108,7 +115,7 @@ export default function EmailTemplatesPanel() {
         setNotice({ kind: "error", text: String(j.error ?? `HTTP ${res.status}`) });
         return;
       }
-      setAutoAck(next);
+      (which === "ack" ? setAutoAck : setAutoExpire)(next);
       setNotice({ kind: "ok", text: next ? "Đã bật tự động gửi" : "Đã tắt tự động gửi" });
     } catch {
       setNotice({ kind: "error", text: "Không kết nối được máy chủ" });
@@ -285,29 +292,22 @@ export default function EmailTemplatesPanel() {
       </div>
 
       {!special && (kind === "application_received" || kind === "freelance_received" || kind === "freelance_not_open") && (
-        <div className={`${surface} flex flex-wrap items-center justify-between gap-3 px-5 py-3`}>
-          <div className="min-w-0">
-            <p className="text-[14px] font-semibold text-[var(--hr-ink)]">
-              Tự động gửi khi ứng viên nộp đơn: {autoAck === null ? "…" : autoAck ? "Bật" : "Tắt"}
-            </p>
-            <p className="text-[12.5px] text-[var(--hr-ink-2)]">Mail tự động không CC; lưu trong lịch sử mail của hồ sơ.</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoAck === true}
-            aria-label="Tự động gửi khi ứng viên nộp đơn"
-            disabled={busy || autoAck === null}
-            onClick={() => void toggleAutoAck()}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--hr-orange)] ${
-              autoAck ? "bg-[var(--hr-orange)]" : "bg-[var(--hr-segment-bg)] ring-1 ring-[var(--hr-hair)]"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${autoAck ? "left-[22px]" : "left-0.5"}`}
-            />
-          </button>
-        </div>
+        <AutoSwitch
+          title="Tự động gửi khi ứng viên nộp đơn"
+          hint="Mail tự động không CC; lưu trong lịch sử mail của hồ sơ."
+          value={autoAck}
+          disabled={busy}
+          onToggle={() => void toggleAuto("ack")}
+        />
+      )}
+      {!special && kind === "response_expired" && (
+        <AutoSwitch
+          title="Tự động gửi khi hồ sơ quá 5 ngày làm việc chưa phản hồi"
+          hint="9h sáng T2–T6: New → Chưa xem – hết hạn, Reviewing → Lưu hồ sơ. HR đã gửi mail tay thì không đụng. Tắt khi nghỉ lễ dài."
+          value={autoExpire}
+          disabled={busy}
+          onToggle={() => void toggleAuto("expire")}
+        />
       )}
 
       {special === "letter" ? (
@@ -467,6 +467,45 @@ export default function EmailTemplatesPanel() {
         </section>
       </div>
       )}
+    </div>
+  );
+}
+
+/** Công tắc bật/tắt một luồng mail tự động (null = đang tải). */
+function AutoSwitch({
+  title,
+  hint,
+  value,
+  disabled,
+  onToggle,
+}: {
+  title: string;
+  hint: string;
+  value: boolean | null;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className={`${surface} flex flex-wrap items-center justify-between gap-3 px-5 py-3`}>
+      <div className="min-w-0">
+        <p className="text-[14px] font-semibold text-[var(--hr-ink)]">
+          {title}: {value === null ? "…" : value ? "Bật" : "Tắt"}
+        </p>
+        <p className="text-[12.5px] text-[var(--hr-ink-2)]">{hint}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={value === true}
+        aria-label={title}
+        disabled={disabled || value === null}
+        onClick={onToggle}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--hr-orange)] ${
+          value ? "bg-[var(--hr-orange)]" : "bg-[var(--hr-segment-bg)] ring-1 ring-[var(--hr-hair)]"
+        }`}
+      >
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${value ? "left-[22px]" : "left-0.5"}`} />
+      </button>
     </div>
   );
 }

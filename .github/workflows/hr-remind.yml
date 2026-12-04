@@ -18,7 +18,8 @@ jobs:
             -H "x-hr-cron-key: ${{ secrets.HR_CRON_SECRET }}" \
             "https://tdgamestudio.com/api/hr/applications/expire")
           echo "HTTP $STATUS"
-          cat /tmp/expire_body.txt
+          # Chỉ in số đếm — body có tên ứng viên, không để lộ trong log CI.
+          jq -c '{enabled, due: (.due|length), tomorrow: (.tomorrow|length), mailed: ([.results[]?|select(.mailed)]|length), moved: ([.results[]?|select(.moved)]|length), remaining, error}' /tmp/expire_body.txt || true
           if [ "$STATUS" != "200" ]; then
             echo "❌ Expire endpoint returned $STATUS"
             exit 1
