@@ -30,7 +30,7 @@ test("hằng số", () => {
   assert.equal(RESPONSE_WORKING_DAYS, 5);
   assert.equal(UNREVIEWED_STATUS, "unreviewed_expired");
   assert.equal(AUTO_EXPIRE_KEY, "hr_auto_expire");
-  assert.equal(EXPIRE_MAX, 40);
+  assert.equal(EXPIRE_MAX, 15);
 });
 
 test("responseDue: nộp T6 27/11 → T6 04/12; T7 28/11 → T6 04/12; 01:00 VN 27/11 tính theo giờ VN", () => {
@@ -102,4 +102,20 @@ test("expireSummary / tomorrowSummary", () => {
   assert.match(s, /An → 2D Artist/);
   assert.equal(tomorrowSummary([]), "");
   assert.match(tomorrowSummary([{ name: "Chi", job: "PA", status: "reviewing" }]), /Mai tự đóng 1 hồ sơ[\s\S]*Chi → PA \(Reviewing\)/);
+});
+
+// ── Fix sau review cuối (2026-12-04) ──
+test("responseDue: đã có response_expired, HR mở lại hồ sơ sau mail → null (không đóng lại lần 2)", () => {
+  const mails = [ack, { kind: "response_expired", created_at: "2026-12-04T02:00:00Z" }];
+  assert.equal(responseDue(app({ status: "reviewing", status_changed_at: "2026-12-05T03:00:00Z" }), mails), null);
+});
+
+test("responseDue: đã gửi response_expired nhưng chưa chuyển được cột (status không đổi sau mail) → vẫn đến hạn để thử chuyển lại", () => {
+  const mails = [ack, { kind: "response_expired", created_at: "2026-12-04T02:00:00Z" }];
+  assert.equal(responseDue(app({ status_changed_at: "2026-11-27T03:00:00Z" }), mails), "2026-12-04");
+  assert.equal(responseDue(app({ status_changed_at: null }), mails), "2026-12-04");
+});
+
+test("EXPIRE_MAX nhỏ để 1 request không chạm timeout proxy (~100s)", () => {
+  assert.ok(EXPIRE_MAX <= 15);
 });

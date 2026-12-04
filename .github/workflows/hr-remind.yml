@@ -13,17 +13,22 @@ jobs:
     steps:
       - name: ⏳ Tự đóng hồ sơ quá hạn phản hồi (5 ngày làm việc)
         run: |
-          STATUS=$(curl -s -o /tmp/expire_body.txt -w "%{http_code}" \
-            -X GET \
-            -H "x-hr-cron-key: ${{ secrets.HR_CRON_SECRET }}" \
-            "https://tdgamestudio.com/api/hr/applications/expire")
-          echo "HTTP $STATUS"
-          # Chỉ in số đếm — body có tên ứng viên, không để lộ trong log CI.
-          jq -c '{enabled, due: (.due|length), tomorrow: (.tomorrow|length), mailed: ([.results[]?|select(.mailed)]|length), moved: ([.results[]?|select(.moved)]|length), remaining, error}' /tmp/expire_body.txt || true
-          if [ "$STATUS" != "200" ]; then
-            echo "❌ Expire endpoint returned $STATUS"
-            exit 1
-          fi
+          # Mỗi request ≤15 hồ sơ (dưới timeout proxy); gọi lại khi còn remaining, tối đa 6 lần.
+          for i in 1 2 3 4 5 6; do
+            STATUS=$(curl -s -o /tmp/expire_body.txt -w "%{http_code}" \
+              -X GET \
+              -H "x-hr-cron-key: ${{ secrets.HR_CRON_SECRET }}" \
+              "https://tdgamestudio.com/api/hr/applications/expire")
+            echo "HTTP $STATUS (lần $i)"
+            # Chỉ in số đếm — body có tên ứng viên, không để lộ trong log CI.
+            jq -c '{enabled, due: (.due|length), tomorrow: (.tomorrow|length), mailed: ([.results[]?|select(.mailed)]|length), moved: ([.results[]?|select(.moved)]|length), remaining, error}' /tmp/expire_body.txt || true
+            if [ "$STATUS" != "200" ]; then
+              echo "❌ Expire endpoint returned $STATUS"
+              exit 1
+            fi
+            REMAINING=$(jq -r '.remaining // 0' /tmp/expire_body.txt)
+            if [ "$REMAINING" = "0" ]; then break; fi
+          done
           echo "✅ Done"
       - name: ⏰ Trigger HR remind endpoint
         if: ${{ !cancelled() }}

@@ -14,8 +14,8 @@ export const RESPONSE_WORKING_DAYS = 5;
 export const UNREVIEWED_STATUS = "unreviewed_expired";
 /** app_settings: "off" = tắt tự đóng; không có dòng = bật. */
 export const AUTO_EXPIRE_KEY = "hr_auto_expire";
-/** Tối đa hồ sơ xử lý mỗi lần chạy; dư thì lần sau làm tiếp. */
-export const EXPIRE_MAX = 40;
+/** Tối đa hồ sơ mỗi request (~2s/hồ sơ, dưới timeout proxy ~100s); workflow gọi lại khi còn `remaining`. */
+export const EXPIRE_MAX = 15;
 /** Nghỉ giữa 2 mail (tránh dồn Resend). */
 export const EXPIRE_GAP_MS = 600;
 
@@ -33,7 +33,14 @@ const STATUS_LABEL: Record<string, string> = { new: "New", reviewing: "Reviewing
 const TARGET_LABEL: Record<string, string> = { [UNREVIEWED_STATUS]: "Chưa xem – hết hạn", talent_pool: "Lưu hồ sơ" };
 
 export type ExpireTargetStatus = "unreviewed_expired" | "talent_pool";
-export type ExpireApp = { id: string; status: string; work_type: string | null; created_at: string };
+export type ExpireApp = {
+  id: string;
+  status: string;
+  work_type: string | null;
+  created_at: string;
+  /** Lần đổi cột gần nhất (trigger DB). Dùng để biết HR mở lại hồ sơ sau mail hết hạn. */
+  status_changed_at?: string | null;
+};
 export type ExpireMail = { kind: string; created_at: string };
 
 export function isAutoExpireEnabled(v: unknown): boolean {
@@ -52,6 +59,10 @@ const vnDay = (iso: string) => vnDateString(new Date(iso));
  */
 export function responseDue(app: ExpireApp, mails: ExpireMail[]): string | null {
   if (!expireTarget(app.status) || app.work_type === "freelancer") return null;
+  // Đã gửi mail hết hạn mà HR kéo hồ sơ về New/Reviewing sau đó → HR chủ động xem lại, không đóng lần 2.
+  // (Status không đổi từ lúc gửi mail = lần trước chuyển cột lỗi → vẫn xét để chuyển lại, không gửi mail nữa.)
+  const expiredMail = mails.filter((m) => m.kind === "response_expired").map((m) => m.created_at).sort().at(-1);
+  if (expiredMail && app.status_changed_at && Date.parse(app.status_changed_at) > Date.parse(expiredMail)) return null;
   let due = addWorkingDays(vnDay(app.created_at), RESPONSE_WORKING_DAYS);
   for (const m of mails) {
     if (NON_REPLY_MAIL_KINDS.includes(m.kind)) continue;

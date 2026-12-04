@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { requireCronOrHr } from "@/lib/hr-session";
+import { cronKeyMatches, requireCronOrHr } from "@/lib/hr-session";
 import { buildDraft, getHrEmailConfig, isValidEmail } from "@/lib/hr-email";
 import { deliverCandidateEmail, resolveCcForApplication } from "@/lib/hr-email-send";
 import { AUTO_ACK_SENT_BY } from "@/lib/hr-auto-ack";
@@ -29,6 +29,7 @@ type AppRow = {
   status: string;
   work_type: string | null;
   created_at: string;
+  status_changed_at: string | null;
   full_name: string | null;
   email: string | null;
   job_id: string | null;
@@ -53,11 +54,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Tự đóng hồ sơ quá hạn phản hồi (sếp chốt 2026-12-04, luật ở `hr-expire.ts`).
  * Cron `.github/workflows/hr-remind.yml` gọi 9h VN T2–T6 (x-hr-cron-key); HR có `jobs.manage` gọi tay được.
  * `?dry=1`: chỉ trả danh sách (đến hạn + mai đến hạn), không gửi mail, không đổi DB, chạy cả khi công tắc tắt.
+ * Chạy thật (gửi mail) CHỈ với cron key — HR đăng nhập chỉ được xem thử (GET không có chặn CSRF).
  */
 export async function GET(request: Request) {
   const authError = await requireCronOrHr(request);
   if (authError) return authError;
   const dry = new URL(request.url).searchParams.get("dry") === "1";
+  if (!dry && !cronKeyMatches(request.headers.get("x-hr-cron-key"))) {
+    return NextResponse.json({ error: "Chạy thật chỉ qua cron — HR dùng ?dry=1 để xem trước" }, { status: 403 });
+  }
   const supabase = getSupabaseAdmin();
 
   const { data: setting, error: setErr } = await supabase
@@ -83,7 +88,7 @@ export async function GET(request: Request) {
 
   const { data: apps, error: appErr } = await supabase
     .from("applications")
-    .select("id, status, work_type, created_at, full_name, email, job_id, assignee_user_id, jobs(title)")
+    .select("id, status, work_type, created_at, status_changed_at, full_name, email, job_id, assignee_user_id, jobs(title)")
     .in("status", ["new", "reviewing"])
     .or("work_type.is.null,work_type.neq.freelancer")
     .order("created_at", { ascending: true });
