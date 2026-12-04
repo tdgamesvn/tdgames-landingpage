@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { AUTO_ACK_HOURLY_CAP, AUTO_ACK_KEY, freelanceIntake, jobAcceptsFreelance, isAutoAckEnabled, isStrictAckEmail, sanitizeAckName, shouldSendAck } from "./hr-auto-ack.ts";
+import { ACK_KINDS, ACK_SEND_KINDS, AUTO_ACK_HOURLY_CAP, AUTO_ACK_KEY, filledIntake, freelanceIntake, jobAcceptsFreelance, isAutoAckEnabled, isStrictAckEmail, sanitizeAckName, shouldSendAck } from "./hr-auto-ack.ts";
 import { buildDraft, getHrEmailConfig, resolveRecipient, CANDIDATE_EMAIL_KINDS, KIND_LABEL } from "./hr-email.ts";
 import { isSystemOnlyKind } from "./hr-email-base.ts";
 import { KIND_VARS, validateTemplate, DEFAULT_TEMPLATES } from "./hr-email-templates.ts";
@@ -93,4 +93,18 @@ test("jobAcceptsFreelance: bật cờ hoặc job loại freelancer → nhận; c
   assert.equal(jobAcceptsFreelance({ type: "fulltime", accepts_freelance: false }), false);
   assert.equal(jobAcceptsFreelance({ type: "fulltime" }), false);
   assert.equal(jobAcceptsFreelance(null), false);
+});
+
+// ── Job "Đã tuyển đủ" vẫn nhận đơn (2026-12-04) ──
+test("filledIntake: job đã tuyển đủ + fulltime → Lưu hồ sơ + mail position_filled; freelancer / chưa đủ / job null → null", () => {
+  assert.deepEqual(filledIntake({ is_filled: true }, "fulltime"), { status: "talent_pool", ackKind: "position_filled" });
+  assert.deepEqual(filledIntake({ is_filled: true }, "parttime"), { status: "talent_pool", ackKind: "position_filled" });
+  assert.equal(filledIntake({ is_filled: true }, "freelancer"), null);
+  assert.equal(filledIntake({ is_filled: false }, "fulltime"), null);
+  assert.equal(filledIntake({}, "fulltime"), null);
+  assert.equal(filledIntake(null, "fulltime"), null);
+});
+
+test("ACK_SEND_KINDS = mail cảm ơn + position_filled (chống trùng 24h chung)", () => {
+  assert.deepEqual([...ACK_SEND_KINDS], [...ACK_KINDS, "position_filled"]);
 });

@@ -7,7 +7,7 @@ import { notifyCandidate } from "@/lib/hr-notify";
 import { clientIp, createLimiter } from "@/lib/hr-rate-limit";
 import { candidatePushPayload } from "@/lib/hr-push-payload";
 import { sendApplicationAck, sendDuplicateRejection } from "@/lib/hr-auto-ack-send";
-import { freelanceIntake, jobAcceptsFreelance } from "@/lib/hr-auto-ack";
+import { filledIntake, freelanceIntake, jobAcceptsFreelance } from "@/lib/hr-auto-ack";
 import { formatRateVnd } from "@/lib/hr-freelance";
 import {
   classifyDuplicate,
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
   const [{ data: staff, error: staffErr }, job, st, def, priors, referrers] = await Promise.all([
     supabase.from("hr_users").select("id, role, ref_codes, display_name").eq("disabled", false),
-    supabase.from("jobs").select("leader_user_id, title, type, accepts_freelance").eq("id", job_id).maybeSingle(),
+    supabase.from("jobs").select("leader_user_id, title, type, accepts_freelance, is_filled").eq("id", job_id).maybeSingle(),
     supabase.from("application_statuses").select("key, position, kind"),
     supabase.from("app_settings").select("value").eq("key", DEFAULT_ASSIGNEE_KEY).maybeSingle(),
     loadPriorApps(String(email), input.phone ? String(input.phone) : null),
@@ -107,7 +107,10 @@ export async function POST(request: Request) {
   const freelance = autoRejected
     ? null
     : freelanceIntake(work_type, jobAcceptsFreelance(job.data as { type?: string | null; accepts_freelance?: boolean | null } | null));
-  const initialStatus = freelance?.status ?? "new";
+  // Job đã tuyển đủ (2026-12-04): vẫn nhận đơn để lưu data → thẳng Lưu hồ sơ + mail "Vị trí đã tuyển đủ".
+  // Nộp trùng bị auto-reject và freelancer giữ luồng riêng (ưu tiên trước).
+  const filled = autoRejected || freelance ? null : filledIntake(job.data as { is_filled?: boolean | null } | null, work_type);
+  const initialStatus = freelance?.status ?? filled?.status ?? "new";
   // Chỉ giao khi người đó xem được hồ sơ ở status ban đầu của job này.
   const assignable = (u: { id: string; role: HrRole } | null) =>
     u && canCheckScope && (HR_ROLES as readonly string[]).includes(u.role)
@@ -145,6 +148,10 @@ export async function POST(request: Request) {
     extra.status = "rejected";
     extra.status_changed_at = now;
     extra.rejection_reason = `Tự động: nộp lại trong 6 tháng sau khi trượt (hồ sơ cũ ngày ${formatDateVnShort(dup!.prior.created_at)})`;
+  }
+  if (filled) {
+    extra.status = filled.status;
+    extra.status_changed_at = now;
   }
   if (freelance) {
     extra.status = freelance.status;
@@ -227,13 +234,15 @@ export async function POST(request: Request) {
     : null;
   const freelanceLine = freelance
     ? `🧩 Freelancer → tab Freelancer${freelance.jobOpen ? "" : " (job chưa mở freelance)"}`
-    : null;
+    : filled
+      ? "🔒 Job đã tuyển đủ → Lưu hồ sơ + mail báo vị trí đã tuyển đủ"
+      : null;
 
   // Mail cảm ơn tự động (nền, sau khi trả lời) — mọi lỗi chỉ log, không ảnh hưởng việc nộp đơn.
   after(async () => {
     try {
       const res = await sendApplicationAck({
-        kind: freelance?.ackKind ?? "application_received",
+        kind: freelance?.ackKind ?? filled?.ackKind ?? "application_received",
         applicationId: String(data.id),
         jobId: String(job_id),
         email: String(email),

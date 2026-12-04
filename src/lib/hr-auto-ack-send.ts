@@ -3,13 +3,13 @@ import "server-only";
 import { fromFor, getHrEmailConfig, replyToFor, resolveRecipient, buildDraft, textToHtml, type DraftInput } from "./hr-email";
 import { sendViaResend } from "./hr-email-send";
 import {
-  ACK_KINDS,
+  ACK_SEND_KINDS,
   AUTO_ACK_DEDUPE_HOURS,
   AUTO_ACK_HOURLY_CAP,
   AUTO_ACK_IP_MAX,
   AUTO_ACK_KEY,
   AUTO_ACK_SENT_BY,
-  type AckKind,
+  type AckSendKind,
   isAutoAckEnabled,
   sanitizeAckName,
   shouldSendAck,
@@ -29,10 +29,11 @@ export async function readAutoAckEnabled(): Promise<boolean> {
 /**
  * Gửi mail cảm ơn cho hồ sơ vừa nộp. Chạy nền (after()) — nhà gọi bắt lỗi chỉ để log.
  * Không CC ai; chữ ký / From / Reply-To theo người support (assignee vừa giao).
- * `kind` mặc định "application_received"; ứng viên freelancer → freelance_received / freelance_not_open.
+ * `kind` mặc định "application_received"; ứng viên freelancer → freelance_received / freelance_not_open;
+ * job đã tuyển đủ → position_filled (2026-12-04).
  */
 type AckInput = {
-  kind?: AckKind;
+  kind?: AckSendKind;
   applicationId: string;
   jobId: string;
   email: string;
@@ -64,7 +65,13 @@ async function sendApplicationAckNow(app: AckInput): Promise<{ sent: boolean; re
   const since = new Date(Date.now() - AUTO_ACK_DEDUPE_HOURS * 3600_000).toISOString();
   // Cùng email trong 24 giờ qua, MỌI job, mọi loại mail cảm ơn (so lower-case trong JS, tránh ilike với `_`).
   const [recentRes, hourlyCount] = await Promise.all([
-    supabase.from("candidate_emails").select("to_email").in("kind", ACK_KINDS).gte("created_at", since),
+    // Chỉ mail hệ thống tự gửi (position_filled HR gửi tay hàng loạt không tính).
+    supabase
+      .from("candidate_emails")
+      .select("to_email")
+      .in("kind", ACK_SEND_KINDS)
+      .eq("sent_by", AUTO_ACK_SENT_BY)
+      .gte("created_at", since),
     countAutoMailsLastHour(),
   ]);
   if (recentRes.error) throw new Error(`hr_auto_ack dedupe: ${recentRes.error.message}`);
@@ -90,12 +97,13 @@ async function countAutoMailsLastHour(): Promise<number> {
     .from("candidate_emails")
     .select("id", { count: "exact", head: true })
     .in("kind", AUTO_MAIL_KINDS)
+    .eq("sent_by", AUTO_ACK_SENT_BY)
     .gte("created_at", new Date(Date.now() - 3600_000).toISOString());
   if (error) throw new Error(`hr_auto_ack cap: ${error.message}`);
   return count ?? 0;
 }
 
-const AUTO_MAIL_KINDS = [...ACK_KINDS, "duplicate_rejection"] as const;
+const AUTO_MAIL_KINDS = [...ACK_SEND_KINDS, "duplicate_rejection"] as const;
 
 /**
  * Phần chung của mail tự động: giới hạn IP → mẫu + người support → đặt chỗ `candidate_emails` (index duy nhất
