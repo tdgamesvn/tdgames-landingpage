@@ -11,7 +11,21 @@ jobs:
     name: Send stale-application reminder to Discord
     runs-on: ubuntu-latest
     steps:
+      - name: ⏳ Tự đóng hồ sơ quá hạn phản hồi (5 ngày làm việc)
+        run: |
+          STATUS=$(curl -s -o /tmp/expire_body.txt -w "%{http_code}" \
+            -X GET \
+            -H "x-hr-cron-key: ${{ secrets.HR_CRON_SECRET }}" \
+            "https://tdgamestudio.com/api/hr/applications/expire")
+          echo "HTTP $STATUS"
+          cat /tmp/expire_body.txt
+          if [ "$STATUS" != "200" ]; then
+            echo "❌ Expire endpoint returned $STATUS"
+            exit 1
+          fi
+          echo "✅ Done"
       - name: ⏰ Trigger HR remind endpoint
+        if: ${{ !cancelled() }}
         run: |
           STATUS=$(curl -s -o /tmp/remind_body.txt -w "%{http_code}" \
             -X GET \
