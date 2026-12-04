@@ -28,6 +28,8 @@ import { sendHrPush } from "./hr-push";
 import { SITE_URL } from "./json-ld";
 import { chatNeedMessage, chatRemindMessage, countryFlag, pickChatReminders, type RemindThread } from "./chat-remind";
 import { discordNotify } from "./discord-notify";
+import { chatLeadMessage, pickChatAcks, type ChatAckThread } from "./chat-lead-ack";
+import { leadAckLabel, sendLeadAck, writeChatAck } from "./lead-ack-send";
 import { hrPublicOrigin } from "./hr-session";
 
 export type ChatThreadRow = {
@@ -457,6 +459,94 @@ export async function remindWaitingChats(now = new Date()): Promise<number> {
     });
   }
   return reminded;
+}
+
+/**
+ * Mail hỏi nhu cầu tự động cho khách chat (2026-12-04, luật ở chat-lead-ack.ts): khách có email gọi người thật mà
+ * 30 phút chưa ai trả lời → AI viết mail từ toan.dang@ (luồng mail form báo giá: Reply-To + BCC sếp) + tạo lead CRM
+ * nguồn "chat" gắn vào luồng. Mỗi luồng tối đa 1 lần (cột lead_ack_status). Báo kết quả lên Discord kênh sales.
+ */
+export async function ackWaitingChats(now = new Date()): Promise<number> {
+  const { data, error } = await db()
+    .from("chat_threads")
+    .select(`${THREAD_COLS}, lead_ack_status`)
+    .eq("audience", "client")
+    .eq("status", "open")
+    .eq("needs_human", true)
+    .is("merged_into", null)
+    .is("lead_id", null)
+    .is("lead_ack_status", null)
+    .not("email", "is", null)
+    .order("last_message_at", { ascending: true })
+    .limit(50);
+  if (error) throw new Error(`ackWaitingChats: ${error.message}`);
+  let handled = 0;
+  for (const t of pickChatAcks((data ?? []) as unknown as (ChatThreadRow & ChatAckThread)[], now)) {
+    // Giành luồng (2 lần cron chồng nhau chỉ 1 lần xử lý).
+    const { data: won } = await db()
+      .from("chat_threads")
+      .update({ lead_ack_status: "pending" })
+      .eq("id", t.id)
+      .is("lead_ack_status", null)
+      .select("id");
+    if (!won?.length) continue;
+    handled++;
+    const who = t.name || t.email!;
+    const setStatus = (st: string) => db().from("chat_threads").update({ lead_ack_status: st }).eq("id", t.id);
+    const say = (line: string) =>
+      discordNotify("sales", {
+        allowed_mentions: { parse: [] },
+        content: `${line} → <${hrPublicOrigin()}/hr?view=chat&thread=${t.id}>`,
+      }).catch((e) => console.error("[chat ack] Discord lỗi:", e));
+    const safeWho = who.replace(/[@`*_~|>[\]()\\]/g, "").slice(0, 80);
+    try {
+      const messages = await listMessages(t.id);
+      const w = await writeChatAck(t.name || "", messages);
+      if ("skip" in w) {
+        await setStatus("skipped");
+        await say(`⏭ Không gửi mail hỏi nhu cầu cho **${safeWho}** (AI: ${w.skip.replace(/[@`*_~|>]/g, "").slice(0, 100)})`);
+        continue;
+      }
+      if ("error" in w) {
+        await setStatus("error");
+        await say(`❌ AI không viết được mail hỏi nhu cầu cho **${safeWho}** — sếp trả lời tay giúp`);
+        console.error("[chat ack] AI lỗi:", w.error);
+        continue;
+      }
+      const message = chatLeadMessage(messages) || "(chat)";
+      const { data: lead, error: leadErr } = await db()
+        .from("leads")
+        .insert({ name: t.name || t.email!.split("@")[0], email: t.email, service: "Chat inquiry", message, source: "chat" })
+        .select("id")
+        .single();
+      if (leadErr || !lead) throw new Error(`tạo lead: ${leadErr?.message ?? "?"}`);
+      const { data: linked } = await db()
+        .from("chat_threads")
+        .update({ lead_id: lead.id })
+        .eq("id", t.id)
+        .is("lead_id", null)
+        .select("id");
+      if (!linked?.length) {
+        // Ai đó vừa bấm "Tạo lead CRM" tay → bỏ lead thừa, không gửi.
+        await db().from("leads").delete().eq("id", lead.id);
+        await setStatus("skipped");
+        continue;
+      }
+      const r = await sendLeadAck(
+        { id: String(lead.id), name: t.name || "", email: t.email!, service: "Chat inquiry", budget: null, message },
+        `chat:${t.id}`,
+        Date.now(),
+        w.mail,
+      );
+      await setStatus(r.status === "sent" ? "sent" : r.status);
+      await say(`📧 Mail hỏi nhu cầu cho **${safeWho}** (từ chat): ${leadAckLabel(r)}`);
+    } catch (e) {
+      await setStatus("error");
+      console.error("[chat ack] lỗi:", e);
+      await say(`❌ Lỗi gửi mail hỏi nhu cầu cho **${safeWho}** — sếp trả lời tay giúp`);
+    }
+  }
+  return handled;
 }
 
 export async function flushPendingEmails(now = new Date()): Promise<number> {

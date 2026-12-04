@@ -10,6 +10,7 @@ import {
   scheduledAtParam,
 } from "./lead-ack-ai";
 import { FALLBACK_MODEL } from "./chat-ai-core";
+import { CHAT_ACK_SYSTEM_PROMPT, buildChatAckUserMessage, guardChatAckDraft, type AckMessage } from "./chat-lead-ack";
 import { createLimiter } from "./hr-rate-limit";
 import { getSupabaseAdmin } from "./supabase-admin";
 
@@ -28,7 +29,7 @@ const ipLimiter = createLimiter(3, HOUR); // mỗi IP
 const emailLimiter = createLimiter(1, DEDUPE_MS); // mỗi hộp thư (email chuẩn hoá: +tag, chấm Gmail)
 const RESEND = "https://api.resend.com/emails";
 
-async function callModel(model: string, user: string): Promise<string> {
+async function callModel(model: string, user: string, system: string = ACK_SYSTEM_PROMPT): Promise<string> {
   const baseUrl = process.env.AI_BASE_URL;
   const apiKey = process.env.AI_API_KEY;
   if (!baseUrl || !apiKey) throw new Error("AI_BASE_URL / AI_API_KEY chưa cấu hình");
@@ -38,7 +39,7 @@ async function callModel(model: string, user: string): Promise<string> {
     body: JSON.stringify({
       model,
       messages: [
-        { role: "system", content: ACK_SYSTEM_PROMPT },
+        { role: "system", content: system },
         { role: "user", content: user },
       ],
     }),
@@ -49,10 +50,37 @@ async function callModel(model: string, user: string): Promise<string> {
   return j.choices?.[0]?.message?.content ?? "";
 }
 
+type WrittenAck = { subject: string; text: string; writer: "ai" | "template"; note?: string };
+
+const ackModels = () => [...new Set([process.env.AI_MODEL || FALLBACK_MODEL, process.env.LEAD_ACK_FALLBACK_MODEL || FALLBACK_MODEL])];
+
+/**
+ * Mail hỏi nhu cầu cho khách chat (2026-12-04): AI đọc đoạn chat. AI bảo không phải khách → `skip`.
+ * Cả 2 model lỗi / nháp không qua kiểm tra → `error` (KHÔNG rơi về mail mẫu: đoạn chat có thể là người xin việc).
+ */
+export async function writeChatAck(
+  name: string,
+  messages: AckMessage[],
+): Promise<{ mail: WrittenAck } | { skip: string } | { error: string }> {
+  const user = buildChatAckUserMessage(name, messages);
+  const notes: string[] = [];
+  for (const model of ackModels()) {
+    try {
+      const g = guardChatAckDraft(await callModel(model, user, CHAT_ACK_SYSTEM_PROMPT));
+      if ("skip" in g) return { skip: g.skip };
+      if ("draft" in g) return { mail: { ...composeAiAck(g.draft), writer: "ai", ...(notes.length ? { note: notes.join(" | ") } : {}) } };
+      notes.push(`${model}: ${g.reject}`);
+    } catch (e) {
+      notes.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  return { error: notes.join(" | ") || "AI không viết được" };
+}
+
 /** AI viết (model chính → dự phòng); nháp không qua kiểm tra hoặc cả 2 model lỗi → mail mẫu. */
 async function writeAck(lead: AckLead): Promise<{ subject: string; text: string; writer: "ai" | "template"; note?: string }> {
   const user = buildAckUserMessage(lead);
-  const models = [...new Set([process.env.AI_MODEL || FALLBACK_MODEL, process.env.LEAD_ACK_FALLBACK_MODEL || FALLBACK_MODEL])];
+  const models = ackModels();
   const notes: string[] = [];
   for (const model of models) {
     try {
@@ -71,8 +99,14 @@ async function writeAck(lead: AckLead): Promise<{ subject: string; text: string;
  * Mỗi email tối đa 1 mail / 24 giờ (lead khác cùng email trong 24h — mọi nguồn — hoặc cùng hộp thư chuẩn hoá).
  * Lưu id Resend vào lead để /crm huỷ được trước giờ gửi. Gửi thẳng Resend REST, không qua `sendViaResend`.
  */
-export async function sendLeadAck(lead: AckLead, ip: string, submittedAt: number = Date.now()): Promise<LeadAckResult> {
-  const result = await scheduleAck(lead, ip, submittedAt);
+export async function sendLeadAck(
+  lead: AckLead,
+  ip: string,
+  submittedAt: number = Date.now(),
+  /** Mail đã soạn sẵn (khách chat — writeChatAck); không có → AI viết theo form báo giá. */
+  written?: WrittenAck,
+): Promise<LeadAckResult> {
+  const result = await scheduleAck(lead, ip, submittedAt, written);
   const row =
     result.status === "sent"
       ? { ack_email_id: result.id, ack_send_at: result.sendAt, ack_status: "scheduled", ack_writer: result.writer }
@@ -86,7 +120,7 @@ export async function sendLeadAck(lead: AckLead, ip: string, submittedAt: number
   return result;
 }
 
-async function scheduleAck(lead: AckLead, ip: string, submittedAt: number): Promise<LeadAckResult> {
+async function scheduleAck(lead: AckLead, ip: string, submittedAt: number, written?: WrittenAck): Promise<LeadAckResult> {
   const cfg = getLeadAckConfig(process.env);
   if (!cfg.apiKey) return { status: "error", error: "RESEND_API_KEY chưa cấu hình" };
 
@@ -110,7 +144,7 @@ async function scheduleAck(lead: AckLead, ip: string, submittedAt: number): Prom
     ipLimiter.undo(ip);
   };
 
-  const mail = await writeAck(lead);
+  const mail = written ?? (await writeAck(lead));
   const env = leadAckEnvelope(cfg, lead.email.trim(), mail.subject);
   const sendAt = ackSendAt(submittedAt);
   const scheduledAt = scheduledAtParam(sendAt, Date.now());
