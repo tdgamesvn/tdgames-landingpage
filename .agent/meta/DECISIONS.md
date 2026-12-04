@@ -422,3 +422,8 @@ Lý do: audit SEO (114 bài/3 tháng, nhiều cặp ăn thịt từ khoá, khôn
 - Phòng bận ⇒ 409, KHÔNG ghi gì (lịch + booking cũ giữ nguyên). Lỗi mạng/TDC ⇒ vẫn lưu lịch, `room_state=error|cancel_error` + nút Thử lại. Xoá vòng/hồ sơ/job ⇒ trả phòng trước, lỗi chỉ log.
 - Chuỗi kết nối Postgres TDC (`TDC_DATABASE_URL`) CHỈ nằm trên Mac để chạy migration TDC — KHÔNG lên VPS. Migration TDC: file vào repo `TDSolutionsHN/tdc_platforms` (qua GitHub API) + chạy psql trong 22h–8h + ghi `supabase_migrations.schema_migrations`; kiểm số phiên bản chưa có trên DB TDC trước khi đặt tên (bot TDC có thể vừa dùng).
 - Thiếu 1 trong 3 env `TDC_SUPABASE_URL` / `TDC_SUPABASE_ANON_KEY` / `TDC_ROOM_KEY` ⇒ tính năng ẩn (form như cũ).
+
+## 2026-12-04 — Hạn phản hồi ứng viên 5 ngày làm việc, job đã tuyển đủ vẫn nhận hồ sơ
+- Hồ sơ New/Reviewing quá 5 ngày làm việc (T2–T6, giờ VN, không tính lễ) kể từ ngày nộp mà HR chưa gửi mail tay → cron 9h gửi `response_expired`; New → "Chưa xem – hết hạn", Reviewing → "Lưu hồ sơ". Mail on_hold gia hạn +5 ngày làm việc. KHÔNG dùng `rejected` (tránh luật nộp lại 6 tháng). HR mở lại hồ sơ sau mail hết hạn thì không đóng lần 2.
+- Job "Đã tuyển đủ" (`jobs.is_filled`): không ẩn trên web (sếp muốn tiếp tục thu hồ sơ làm data); đơn mới → Lưu hồ sơ + mail position_filled.
+- Nghỉ lễ dài: tắt công tắc ở tab Mẫu mail (`hr_auto_expire`).

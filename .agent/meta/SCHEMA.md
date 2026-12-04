@@ -189,3 +189,9 @@ Mail HR gửi ứng viên từ /hr (Resend, `hr@tdgamestudio.com`). RLS bật, c
 - app_settings `hr_onboarding_checklist` (JSON text; thiếu → 9 mục mặc định trong src/lib/hr-onboarding.ts).
 - Quyền mới: onboard.view (HR/Leader/Kế toán), onboard.edit (HR/Kế toán), onboard.template (HR).
 - Ngày đi làm: dùng chung effectiveStartDate (referral_placements.start_date → offer_letters.data.startDate).
+
+## Hạn phản hồi + job đã tuyển đủ (migration 20261204000000_response_deadline)
+- `jobs.is_filled boolean not null default false`, `jobs.filled_at timestamptz` — job vẫn hiện trên /careers.
+- application_statuses `unreviewed_expired` "Chưa xem – hết hạn" (lost, slate, pos 72, is_system).
+- candidate_emails kind mới `response_expired` (CHECK ở candidate_emails + hr_email_templates), unique index `(application_id) where kind='response_expired'` và `… where kind='position_filled'`.
+- app_settings `hr_auto_expire` ("off" = tắt tự đóng).

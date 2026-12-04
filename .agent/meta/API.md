@@ -200,3 +200,9 @@ Quyền: `referrals.view` (Sếp, HR, Kế toán), `referrals.manage` (Sếp, HR
 - `GET|PUT|DELETE /api/hr/onboarding-template` (GET onboard.view; PUT/DELETE onboard.template) — mẫu checklist app_settings `hr_onboarding_checklist`.
 - `GET /api/hr/applications`: hồ sơ đủ điều kiện có `onboarding:{start_date,confirmed,done,total}` (chỉ khi có onboard.view).
 - Cron `GET /api/hr/onboarding/remind` (x-hr-cron-key hoặc HR có jobs.manage) — bước 2 của workflow hr-interview-remind (15'), gửi ≥08:00 VN: trước 1 ngày làm việc / ngày đầu / ngày đi làm + 4 ngày làm việc; 1 lần mỗi mốc cho 1 ngày đi làm.
+
+## HR — hạn phản hồi 5 ngày làm việc + job đã tuyển đủ (2026-12-04)
+- `GET /api/hr/applications/expire[?dry=1]` — cron (`x-hr-cron-key`) hoặc HR `jobs.manage` (HR chỉ được `?dry=1`; chạy thật cần cron key → 403). Trả `{ enabled, dry, today, due[], tomorrow[], results?, remaining? }`. Chạy thật: ≤15 hồ sơ/lần, gửi mail `response_expired` rồi New → `unreviewed_expired`, Reviewing → `talent_pool`; gửi lỗi thì không chuyển; 1 tin Discord hr (đã đóng + mai đóng). Công tắc tắt → `{enabled:false}`. Workflow `hr-remind.yml` gọi lặp khi `remaining > 0`.
+- `GET/PUT /api/hr/email-templates/auto-expire` `{ enabled }` (emails.templates) — app_settings `hr_auto_expire` ("off" = tắt).
+- `PATCH /api/hr/jobs/[id]` nhận thêm `is_filled: boolean` (apps.edit hoặc jobs.manage) → server đặt `filled_at`.
+- `POST /api/applications`: job `is_filled` + đơn không phải freelancer + không auto-reject trùng → status `talent_pool` + mail tự động `position_filled` (1/hồ sơ, 1/hộp thư/24h).
