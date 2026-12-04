@@ -2,7 +2,7 @@
 
 ## Doing
 
-- [ ] HR: hạn phản hồi 5 ngày làm việc + job "Đã tuyển đủ" vẫn nhận hồ sơ (2026-12-04) — code xong (nhánh feat/hr-response-deadline), review opus + sửa. Chờ: sếp chạy 2 lệnh CHECK kind response_expired; công tắc hr_auto_expire đang TẮT; gửi sếp danh sách 28 hồ sơ tồn đọng → sếp OK → bật + chạy. Spec/plan 2026-12-04-hr-response-deadline. LOG 2026-12-04
+- [x] HR: hạn phản hồi 5 ngày làm việc + job "Đã tuyển đủ" vẫn nhận hồ sơ (2026-12-04) — ĐÃ DEPLOY 0e45597, SQL CHECK sếp đã chạy, công tắc BẬT, tồn đọng 28 hồ sơ đã gửi (28 delivered). Cron 9h T2–T6 tự chạy. Theo dõi lần chạy đầu 07/12 (Dharmik). Minor hoãn: xem LOG 2026-12-04
 - [x] HR: ứng viên tự xác nhận/từ chối offer qua link trong mail (2026-12-02) — ĐÃ DEPLOY 2338cf6, E2E PASS. Spec/plan 2026-12-02-hr-offer-self-confirm. LOG 2026-12-02
 
 - [ ] HR: nối /hr với Platform + mail nhắc trước ngày đi làm (2026-12-01) — ĐÃ DEPLOY (landing c8414cc, Platform a1b9cb6), E2E PASS 13/13. MAIL NHẮC ĐÃ BẬT 02/12 (gửi từ 2 ngày làm việc trước, có bước ClickUp). Theo dõi các lần gửi đầu. Spec/plan 2026-12-01-hr-platform-onboarding. LOG 2026-12-01
