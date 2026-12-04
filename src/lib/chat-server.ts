@@ -26,6 +26,9 @@ import { getHrEmailConfig, resolveRecipient, textToHtml } from "./hr-email";
 import { sendViaResend } from "./hr-email-send";
 import { sendHrPush } from "./hr-push";
 import { SITE_URL } from "./json-ld";
+import { chatNeedMessage, chatRemindMessage, countryFlag, pickChatReminders, type RemindThread } from "./chat-remind";
+import { discordNotify } from "./discord-notify";
+import { hrPublicOrigin } from "./hr-session";
 
 export type ChatThreadRow = {
   id: string;
@@ -265,6 +268,11 @@ export async function addVisitorMessage(
       url: `/hr?view=chat&thread=${thread.id}`,
       tag: `chat-${thread.id}`,
     });
+    // Discord (khách → kênh sales, ứng viên → hr): chuông chỉ tới ai đã bật trên máy, Discord thì cả team thấy.
+    await discordNotify(audience === "client" ? "sales" : "hr", {
+      allowed_mentions: { parse: [] },
+      content: chatNeedMessage({ ...thread, audience, last_preview: args.body, last_remind_at: null }, hrPublicOrigin()),
+    }).catch((e) => console.error("[chat] Discord lỗi:", e));
   }
   return inserted;
 }
@@ -411,6 +419,46 @@ async function claimSlot(threadId: string, col: "last_push_at" | "last_email_at"
   return !error && !!data?.length;
 }
 
+/**
+ * Nhắc luồng cần người chưa ai trả lời (cron 10 phút; luật ở chat-remind.ts): mỗi nhóm khách / ứng viên
+ * 1 tin Discord + chuông, rồi đánh dấu last_remind_at cho các luồng đã liệt kê. Trả số luồng đã nhắc.
+ */
+export async function remindWaitingChats(now = new Date()): Promise<number> {
+  const { data, error } = await db()
+    .from("chat_threads")
+    .select(`${THREAD_COLS}, last_remind_at`)
+    .eq("status", "open")
+    .eq("needs_human", true)
+    .is("merged_into", null)
+    .order("last_message_at", { ascending: true })
+    .limit(200);
+  if (error) throw new Error(`remindWaitingChats: ${error.message}`);
+  const picked = pickChatReminders((data ?? []) as unknown as (ChatThreadRow & RemindThread)[], now);
+  let reminded = 0;
+  for (const audience of ["client", "candidate"] as const) {
+    const list = picked[audience];
+    if (!list.length) continue;
+    // Đánh dấu trước (lỗi → không gửi, tránh nhắc dồn mỗi 10 phút nếu Discord lỗi lặp lại).
+    const { error: updErr } = await db()
+      .from("chat_threads")
+      .update({ last_remind_at: now.toISOString() })
+      .in("id", list.map((t) => t.id));
+    if (updErr) throw new Error(`remindWaitingChats: ${updErr.message}`);
+    reminded += list.length;
+    await discordNotify(audience === "client" ? "sales" : "hr", {
+      allowed_mentions: { parse: [] },
+      content: chatRemindMessage(audience, list, now, hrPublicOrigin()),
+    }).catch((e) => console.error("[chat] Discord nhắc lỗi:", e));
+    await notifyStaff(audience, {
+      title: `${list.length} ${audience === "client" ? "khách" : "ứng viên"} đang chờ trả lời chat`,
+      body: list.map((t) => t.name || t.email || `#${t.id.slice(-4)}`).slice(0, 5).join(", "),
+      url: `/hr?view=chat&thread=${list[0].id}`,
+      tag: `chat-remind-${audience}`,
+    });
+  }
+  return reminded;
+}
+
 export async function flushPendingEmails(now = new Date()): Promise<number> {
   const { data } = await db().from("chat_threads").select(THREAD_COLS).eq("email_pending", true).limit(50);
   let sent = 0;
@@ -492,7 +540,4 @@ async function notifyStaff(audience: ChatAudience, payload: { title: string; bod
   }
 }
 
-export function countryFlag(cc: string | null): string {
-  if (!cc || !/^[A-Z]{2}$/.test(cc) || cc === "XX" || cc === "T1") return "";
-  return String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
-}
+export { countryFlag };
