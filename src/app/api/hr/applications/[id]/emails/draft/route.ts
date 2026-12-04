@@ -177,7 +177,7 @@ export async function GET(request: Request, { params }: Ctx) {
     testSubmitted,
     hasMbti: Boolean(app.mbti_type || app.mbti_url),
     offer,
-    // Mail "Hồ sơ đang được xem xét": hẹn phản hồi = hôm nay (giờ VN) + 14 ngày.
+    // Mail "Hồ sơ đang được xem xét": hẹn phản hồi = hôm nay (giờ VN) + 5 ngày làm việc.
     replyBy: kind === "on_hold" ? holdReplyBy(new Date()) : null,
   }, template);
 

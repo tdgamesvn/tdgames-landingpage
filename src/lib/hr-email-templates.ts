@@ -45,6 +45,7 @@ export const KIND_VARS: Record<CandidateEmailKind, string[]> = {
     ...COMMON_VARS,
     "thu_ngay", "ngay_bat_dau", "dia_diem", "viec_can_lam", "giay_to", "lich_ngay_dau", "nguoi_lien_he",
   ],
+  response_expired: [...COMMON_VARS],
 };
 
 /** Biến còn hợp lệ (mẫu cũ không lỗi) nhưng không gợi ý chèn trong tab Mẫu mail. */
@@ -71,7 +72,7 @@ export const VAR_HELP: Record<string, string> = {
   nguoi_lien_he: "Người liên hệ: tên · SĐT · email (Kế toán/HR gửi → chính người đó; Sếp gửi → Kế toán)",
   link_xac_nhan: "Link ứng viên bấm Xác nhận / Từ chối (hệ thống điền mã thật lúc gửi)",
   ten_file: "Tên file thư mời nhận việc đính kèm (PDF)",
-  han_phan_hoi: "Hạn TD Games phản hồi = ngày gửi + 14 ngày, vd “Thứ Sáu 13/11/2026”",
+  han_phan_hoi: "Hạn TD Games phản hồi = ngày gửi + 5 ngày làm việc, vd “Thứ Sáu 13/11/2026”",
   ngay_ung_tuyen_truoc: "Ngày ứng viên nộp hồ sơ lần trước cho vị trí này, vd “02/09/2026”",
   ngay_duoc_nop_lai: "Ngày được ứng tuyển lại vị trí này (6 tháng sau kết quả lần trước)",
   thu_ngay: "Thứ + ngày đi làm, vd “Thứ Hai 07/12”; gửi hôm trước ngày đi làm → “ngày mai (Thứ Hai 07/12)”",
@@ -158,7 +159,7 @@ export const DEFAULT_TEMPLATES: Record<CandidateEmailKind, EmailTemplate> = {
       "Chào {ten_ung_vien},",
       "Cảm ơn bạn đã quan tâm và ứng tuyển vị trí {vi_tri} tại TD Games. Chúng mình đã nhận được hồ sơ của bạn.",
       "Bộ phận tuyển dụng sẽ xem xét hồ sơ và phản hồi bạn sớm nhất có thể. Trong thời gian này, nếu cần bổ sung thông tin (CV, portfolio…) hoặc có câu hỏi, bạn cứ trả lời trực tiếp email này nhé.",
-      "Nếu sau 14 ngày bạn chưa nhận được phản hồi, nghĩa là hồ sơ chưa phù hợp ở thời điểm này — TD Games vẫn lưu hồ sơ để liên hệ khi có cơ hội phù hợp.",
+      "TD Games sẽ phản hồi kết quả cho bạn trong vòng 5 ngày làm việc.",
       "Chúc bạn một ngày tốt lành!",
       "{chu_ky}",
     ].join("\n\n"),
@@ -204,6 +205,18 @@ export const DEFAULT_TEMPLATES: Record<CandidateEmailKind, EmailTemplate> = {
       "Lịch ngày đầu:\n{lich_ngay_dau}",
       "Nếu cần hỗ trợ, bạn liên hệ: {nguoi_lien_he}",
       "Hẹn gặp bạn!",
+      "{chu_ky}",
+    ].join("\n\n"),
+  },
+  // Tự động khi hồ sơ New/Reviewing quá 5 ngày làm việc chưa phản hồi (sếp chốt 2026-12-04, hr-expire.ts).
+  // Không nhắc số ngày → dùng được cho cả hồ sơ cũ.
+  response_expired: {
+    subject: "Thông tin hồ sơ ứng tuyển — {vi_tri} | TD Games",
+    body: [
+      "Chào {ten_ung_vien},",
+      "Cảm ơn bạn đã quan tâm và ứng tuyển vị trí {vi_tri} tại TD Games.",
+      "Rất tiếc ở thời điểm này TD Games chưa thể tiếp tục với hồ sơ của bạn cho vị trí này. Chúng mình đã lưu hồ sơ và sẽ chủ động liên hệ lại khi có cơ hội phù hợp. Bạn vẫn có thể ứng tuyển các vị trí khác đang tuyển bất cứ lúc nào.",
+      "Chúc bạn nhiều thành công!",
       "{chu_ky}",
     ].join("\n\n"),
   },

@@ -107,8 +107,8 @@ function legacyBuildDraft(input: DraftInput): { subject: string; text: string } 
       body = [
         `Cảm ơn bạn đã quan tâm và ứng tuyển vị trí ${job} tại TD Games. Chúng mình đã nhận được hồ sơ của bạn.`,
         "Bộ phận tuyển dụng sẽ xem xét hồ sơ và phản hồi bạn sớm nhất có thể. Trong thời gian này, nếu cần bổ sung thông tin (CV, portfolio…) hoặc có câu hỏi, bạn cứ trả lời trực tiếp email này nhé.",
-        // Thêm có chủ đích 2026-10-30 (sếp duyệt mục D): hẹn 14 ngày.
-        "Nếu sau 14 ngày bạn chưa nhận được phản hồi, nghĩa là hồ sơ chưa phù hợp ở thời điểm này — TD Games vẫn lưu hồ sơ để liên hệ khi có cơ hội phù hợp.",
+        // Đổi có chủ đích 2026-12-04 (sếp chốt): hẹn 5 ngày làm việc (trước: 14 ngày).
+        "TD Games sẽ phản hồi kết quả cho bạn trong vòng 5 ngày làm việc.",
         "Chúc bạn một ngày tốt lành!",
       ];
       break;
@@ -167,7 +167,7 @@ for (const offer of [null, undefined, { startDate: "" }, { startDate: "01/12" },
   cases.push({ kind: "offer", candidateName: "A", jobTitle: "Dev", offer });
 }
 // Loại mới (2026-10-30) không có bản cũ để đối chiếu — test riêng ở cuối file.
-const NEW_KINDS: readonly string[] = ["on_hold", "position_filled", "duplicate_rejection", "freelance_received", "freelance_not_open", "offer_declined", "onboard_reminder"];
+const NEW_KINDS: readonly string[] = ["response_expired", "on_hold", "position_filled", "duplicate_rejection", "freelance_received", "freelance_not_open", "offer_declined", "onboard_reminder"];
 for (const kind of CANDIDATE_EMAIL_KINDS.filter((k) => !NEW_KINDS.includes(k))) {
   cases.push({ kind, candidateName: "  ", jobTitle: "" });
 }
@@ -367,7 +367,7 @@ test("on_hold: có vị trí, hạn phản hồi, mời trả lời mail, chữ 
   assert.ok(d.text.endsWith("Phương — Phòng Nhân sự TD Games\n0385 456 273 · hiring@tdgamestudio.com · https://tdgamestudio.com"));
 });
 
-test("on_hold: thiếu replyBy → tự tính hôm nay + 14 ngày (không để trống)", () => {
+test("on_hold: thiếu replyBy → tự tính hôm nay + 5 ngày làm việc (không để trống)", () => {
   const vars = templateVars({ kind: "on_hold", candidateName: "A", jobTitle: "Dev" });
   assert.match(vars.han_phan_hoi, /^Thứ (Hai|Ba|Tư|Năm|Sáu|Bảy) \d{2}\/\d{2}\/\d{4}$|^Chủ Nhật \d{2}\/\d{2}\/\d{4}$/);
 });
@@ -383,15 +383,12 @@ test("position_filled: cảm ơn, đã tìm được ứng viên phù hợp, lư
   assert.doesNotMatch(d.text, /chưa phù hợp|không phù hợp|không đạt/);
 });
 
-test("application_received: thêm câu hẹn 14 ngày, giữ các câu cũ", () => {
+test("application_received: hẹn 5 ngày làm việc, bỏ câu 14 ngày, giữ các câu cũ", () => {
   const d = buildDraft({ kind: "application_received", candidateName: "Lan", jobTitle: "Dev" });
   assert.ok(d.text.includes("Chúng mình đã nhận được hồ sơ của bạn."));
   assert.ok(d.text.includes("bạn cứ trả lời trực tiếp email này nhé."));
-  assert.ok(
-    d.text.includes(
-      "Nếu sau 14 ngày bạn chưa nhận được phản hồi, nghĩa là hồ sơ chưa phù hợp ở thời điểm này — TD Games vẫn lưu hồ sơ để liên hệ khi có cơ hội phù hợp.",
-    ),
-  );
+  assert.ok(d.text.includes("TD Games sẽ phản hồi kết quả cho bạn trong vòng 5 ngày làm việc."));
+  assert.doesNotMatch(d.text, /14 ngày/);
   assert.ok(d.text.includes("Chúc bạn một ngày tốt lành!"));
 });
 
@@ -504,4 +501,23 @@ test("mẫu offer mặc định có link xác nhận (placeholder) và không c�
 
 test("mẫu offer cũ (không có link_xac_nhan) vẫn hợp lệ", () => {
   assert.equal(validateTemplate("offer", "[TD Games] Thư mời — {vi_tri}", "Bạn trả lời email này trước {han_xac_nhan}"), null);
+});
+
+// ── Mail "Hết hạn phản hồi" tự động (2026-12-04) ──
+test("response_expired: chỉ hệ thống gửi, biến chung, lịch sự, lưu hồ sơ, không nhắc số ngày", () => {
+  assert.equal(KIND_LABEL.response_expired, "Hết hạn phản hồi (tự động)");
+  assert.equal(isSystemOnlyKind("response_expired"), true);
+  assert.deepEqual(KIND_VARS.response_expired, ["ten_ung_vien", "vi_tri", "chu_ky"]);
+  const d = buildDraft({ kind: "response_expired", candidateName: "Lan", jobTitle: "2D Artist", support: { name: "Phương", phone: null } });
+  assert.equal(d.subject, "Thông tin hồ sơ ứng tuyển — 2D Artist | TD Games");
+  assert.ok(d.text.startsWith("Chào Lan,\n\nCảm ơn bạn đã quan tâm và ứng tuyển vị trí 2D Artist tại TD Games."));
+  assert.ok(d.text.includes("TD Games chưa thể tiếp tục với hồ sơ của bạn cho vị trí này"));
+  assert.ok(d.text.includes("Chúng mình đã lưu hồ sơ và sẽ chủ động liên hệ lại khi có cơ hội phù hợp."));
+  assert.ok(d.text.includes("Chúc bạn nhiều thành công!"));
+  assert.doesNotMatch(d.text, /\d+ ngày/);
+  assert.ok(d.text.includes("Phương — Phòng Nhân sự TD Games"));
+});
+
+test("VAR_HELP.han_phan_hoi nói 5 ngày làm việc", () => {
+  assert.match(VAR_HELP.han_phan_hoi, /5 ngày làm việc/);
 });

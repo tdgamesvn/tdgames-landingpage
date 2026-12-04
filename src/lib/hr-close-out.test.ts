@@ -12,7 +12,7 @@ import {
   closeOutSummary,
   parseCloseOutBody,
 } from "./hr-close-out.ts";
-import { HOLD_REPLY_DAYS, holdReplyBy } from "./hr-email-base.ts";
+import { HOLD_REPLY_WORKING_DAYS, holdReplyBy } from "./hr-email-base.ts";
 import type { ScopeInput } from "./hr-scope.ts";
 
 const statuses: ScopeInput["statuses"] = [
@@ -28,21 +28,23 @@ const leader: ScopeInput = { role: "leader", userId: "u2", leaderJobIds: ["j1"],
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-test("hằng số: talent_pool, tối đa 30/lần, client gửi 10/lần, hạn phản hồi 14 ngày", () => {
+test("hằng số: talent_pool, tối đa 30/lần, client gửi 10/lần, hạn phản hồi 5 ngày làm việc", () => {
   assert.equal(TALENT_POOL_STATUS, "talent_pool");
   assert.equal(CLOSE_OUT_MAX, 30);
   assert.equal(CLOSE_OUT_CHUNK, 10);
   assert.ok(CLOSE_OUT_CHUNK <= CLOSE_OUT_MAX);
-  assert.equal(HOLD_REPLY_DAYS, 14);
+  assert.equal(HOLD_REPLY_WORKING_DAYS, 5);
 });
 
-test("holdReplyBy: hôm nay theo giờ VN + 14 ngày, dạng 'Thứ Sáu 13/11/2026'", () => {
-  // 30/10/2026 10:00 giờ VN → 13/11/2026 (Thứ Sáu).
-  assert.equal(holdReplyBy(new Date("2026-10-30T03:00:00Z")), "Thứ Sáu 13/11/2026");
-  // 23:30 UTC ngày 30/10 = 06:30 ngày 31/10 giờ VN → 14/11 (Thứ Bảy), không phải 13/11.
-  assert.equal(holdReplyBy(new Date("2026-10-30T23:30:00Z")), "Thứ Bảy 14/11/2026");
-  // 16:59 UTC 31/12 = 23:59 VN cùng ngày → qua năm mới.
-  assert.equal(holdReplyBy(new Date("2026-12-31T16:59:00Z")), "Thứ Năm 14/01/2027");
+test("holdReplyBy: hôm nay theo giờ VN + 5 ngày làm việc, dạng 'Thứ Sáu 11/12/2026'", () => {
+  // T6 04/12/2026 10:00 giờ VN → T6 11/12.
+  assert.equal(holdReplyBy(new Date("2026-12-04T03:00:00Z")), "Thứ Sáu 11/12/2026");
+  // 23:30 UTC T6 04/12 = 06:30 T7 05/12 giờ VN → đếm từ T2 → T6 11/12.
+  assert.equal(holdReplyBy(new Date("2026-12-04T23:30:00Z")), "Thứ Sáu 11/12/2026");
+  // T2 30/11 → T2 07/12 (bỏ T7/CN).
+  assert.equal(holdReplyBy(new Date("2026-11-30T03:00:00Z")), "Thứ Hai 07/12/2026");
+  // 16:59 UTC 31/12 = 23:59 VN T5 31/12 → qua năm mới, T5 07/01/2027.
+  assert.equal(holdReplyBy(new Date("2026-12-31T16:59:00Z")), "Thứ Năm 07/01/2027");
 });
 
 test("parseCloseOutBody: hợp lệ, gộp trùng", () => {

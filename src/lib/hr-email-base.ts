@@ -5,7 +5,7 @@
  */
 
 import { GOOGLE_MAPS_URL, OFFICE_ADDRESS } from "./company-location.ts";
-import { addDays, formatDateVi, vnDateString } from "./offer-letter.ts";
+import { addWorkingDays, formatDateVi, vnDateString } from "./offer-letter.ts";
 
 export const CANDIDATE_EMAIL_KINDS = [
   "interview_invite",
@@ -22,6 +22,7 @@ export const CANDIDATE_EMAIL_KINDS = [
   "freelance_not_open",
   "offer_declined",
   "onboard_reminder",
+  "response_expired",
 ] as const;
 
 export type CandidateEmailKind = (typeof CANDIDATE_EMAIL_KINDS)[number];
@@ -41,6 +42,7 @@ export const KIND_LABEL: Record<CandidateEmailKind, string> = {
   freelance_not_open: "Cảm ơn ứng tuyển — Freelancer (job chưa nhận)",
   offer_declined: "Xác nhận từ chối offer",
   onboard_reminder: "Nhắc lịch đi làm",
+  response_expired: "Hết hạn phản hồi (tự động)",
 };
 
 /**
@@ -63,6 +65,7 @@ export const SYSTEM_ONLY_EMAIL_KINDS: readonly CandidateEmailKind[] = [
   "freelance_received",
   "freelance_not_open",
   "onboard_reminder",
+  "response_expired",
 ];
 
 export function isSystemOnlyKind(kind: CandidateEmailKind): boolean {
@@ -83,12 +86,15 @@ export function formatInterviewLong(iso: string) {
   return `${time}, ${WEEKDAY_LONG[wd] ?? wd} ${date}`;
 }
 
-/** Mail "Hồ sơ đang được xem xét": TD Games hẹn phản hồi trong số ngày này (sếp chốt 2026-10-30). */
-export const HOLD_REPLY_DAYS = 14;
+/**
+ * Mail "Hồ sơ đang được xem xét": TD Games hẹn phản hồi trong số ngày làm việc này
+ * (sếp chốt 2026-12-04: 5 ngày làm việc, khớp hạn phản hồi tự động ở hr-expire.ts; trước: 14 ngày lịch).
+ */
+export const HOLD_REPLY_WORKING_DAYS = 5;
 
-/** Hạn phản hồi `{han_phan_hoi}` = hôm nay (giờ VN) + 14 ngày, dạng "Thứ Sáu 13/11/2026" (như hạn xác nhận offer). */
+/** Hạn phản hồi `{han_phan_hoi}` = hôm nay (giờ VN) + 5 ngày làm việc, dạng "Thứ Sáu 11/12/2026". */
 export function holdReplyBy(now: Date): string {
-  return formatDateVi(addDays(vnDateString(now), HOLD_REPLY_DAYS));
+  return formatDateVi(addWorkingDays(vnDateString(now), HOLD_REPLY_WORKING_DAYS));
 }
 
 export type DraftInput = {
