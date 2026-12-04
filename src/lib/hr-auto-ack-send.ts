@@ -3,7 +3,6 @@ import "server-only";
 import { fromFor, getHrEmailConfig, replyToFor, resolveRecipient, buildDraft, textToHtml, type DraftInput } from "./hr-email";
 import { sendViaResend } from "./hr-email-send";
 import {
-  ACK_KINDS,
   ACK_SEND_KINDS,
   AUTO_ACK_DEDUPE_HOURS,
   AUTO_ACK_HOURLY_CAP,
@@ -66,25 +65,30 @@ async function sendApplicationAckNow(app: AckInput): Promise<{ sent: boolean; re
   const since = new Date(Date.now() - AUTO_ACK_DEDUPE_HOURS * 3600_000).toISOString();
   // Cùng email trong 24 giờ qua, MỌI job, mọi loại mail cảm ơn (so lower-case trong JS, tránh ilike với `_`).
   const [recentRes, hourlyCount] = await Promise.all([
-    // Chỉ mail cảm ơn do hệ thống gửi. position_filled không tính (chống trùng theo hồ sơ bằng unique index):
-    // ứng viên nộp job khác rồi nộp job đã đủ trong 24h vẫn được báo vị trí đã tuyển đủ.
+    // Chỉ mail hệ thống tự gửi. Đếm theo nhóm: mail cảm ơn (1/hộp thư/24h mọi job) và position_filled
+    // (cũng 1/hộp thư/24h, riêng nhóm) — nộp job khác rồi nộp job đã đủ trong 24h vẫn được báo, nhưng không
+    // spam được hộp thư người khác bằng nhiều đơn vào job đã đủ.
     supabase
       .from("candidate_emails")
-      .select("to_email")
-      .in("kind", ACK_KINDS)
+      .select("to_email, kind")
+      .in("kind", ACK_SEND_KINDS)
       .eq("sent_by", AUTO_ACK_SENT_BY)
       .gte("created_at", since),
     countAutoMailsLastHour(),
   ]);
   if (recentRes.error) throw new Error(`hr_auto_ack dedupe: ${recentRes.error.message}`);
-  const recentCount = (recentRes.data ?? []).filter((r) => String(r.to_email).trim().toLowerCase() === toEmail.toLowerCase()).length;
+  const kind = app.kind ?? "application_received";
+  const sameGroup = (k: string) => (k === "position_filled") === (kind === "position_filled");
+  const recentCount = (recentRes.data ?? []).filter(
+    (r) => sameGroup(String(r.kind)) && String(r.to_email).trim().toLowerCase() === toEmail.toLowerCase(),
+  ).length;
   const decision = shouldSendAck({ enabled, email: toEmail, recentCount, jobActive, hourlyCount });
   if (!decision.send) {
     if (decision.reason === "hourly_cap") console.warn(`[auto-ack] chạm trần ${AUTO_ACK_HOURLY_CAP} mail/giờ — bỏ qua application ${app.applicationId}`);
     return { sent: false, reason: decision.reason };
   }
   return reserveAndSend({
-    kind: app.kind ?? "application_received",
+    kind,
     applicationId: app.applicationId,
     toEmail,
     ip: app.ip,
