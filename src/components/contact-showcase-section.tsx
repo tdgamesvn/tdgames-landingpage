@@ -2,13 +2,15 @@
 
 import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { AccentHighlight } from "@/components/accent-highlight";
 import { trackEvent } from "@/lib/analytics";
 import { LEAD_BUDGETS, LEAD_CONTACT_CHANNELS, LEAD_SERVICES } from "@/lib/leads";
 
 const CONTACT_EMAIL = "info@tdgamestudio.com";
+/** Gửi form thành công → chuyển sang đây (trang noindex, không có trong sitemap). */
+const THANK_YOU_PATH = "/thank-you";
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 /** Full-bleed section art (no overlay on the image). */
@@ -33,6 +35,15 @@ export default function ContactShowcaseSection({
   const [errorMsg, setErrorMsg] = useState("");
   const [channel, setChannel] = useState("");
   const reduceMotion = useReducedMotion();
+
+  // Bấm Back từ /thank-you: trình duyệt khôi phục trang từ bfcache với state "sent" (nút bị khoá) → mở lại form.
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setState("idle");
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   const listParent = {
     hidden: {},
@@ -85,7 +96,9 @@ export default function ContactShowcaseSection({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Something went wrong");
-      trackEvent(
+      setState("sent");
+      // Chờ gtag gửi xong conversion (tối đa 1,5s) rồi mới rời trang, kẻo mất số liệu Ads/GA4.
+      await trackEvent(
         "generate_lead",
         {
           service: data.get("service"),
@@ -96,7 +109,9 @@ export default function ContactShowcaseSection({
       );
       form.reset();
       setChannel("");
-      setState("sent");
+      // Tải hẳn trang mới (không router.push) để gtag ghi page_view đúng URL /thank-you —
+      // freelancer Ads cần URL "gửi thành công" để đặt chuyển đổi theo URL.
+      window.location.assign(THANK_YOU_PATH);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong");
       setState("error");
@@ -289,11 +304,11 @@ export default function ContactShowcaseSection({
             />
             <button
               type="submit"
-              disabled={state === "sending"}
+              disabled={state === "sending" || state === "sent"}
               className="group disabled:cursor-not-allowed disabled:opacity-60 flex w-full items-center justify-center gap-3 rounded-xl bg-[#f59e0b] px-7 py-5 text-base font-black uppercase tracking-[0.12em] text-black shadow-[0_0_28px_rgba(245,158,11,0.35)] transition-[transform,box-shadow] hover:bg-[#fbbf24] hover:shadow-[0_0_36px_rgba(251,191,36,0.45)] active:scale-[0.99] md:text-lg md:tracking-[0.14em]"
               style={{ fontFamily: "var(--font-nunito-sans), sans-serif" }}
             >
-              {state === "sending" ? "Sending…" : "Send a message"}
+              {state === "sending" ? "Sending…" : state === "sent" ? "Sent ✓" : "Send a message"}
               <svg
                 className="h-5 w-5 transition-transform group-hover:-translate-y-0.5"
                 viewBox="0 0 24 24"

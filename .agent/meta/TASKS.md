@@ -2,6 +2,7 @@
 
 ## Doing
 
+- [ ] Form báo giá: gửi xong chuyển sang /thank-you (yêu cầu freelancer Ads Diệu Ngoan) (2026-12-10) — trang noindex, không vào sitemap; trackEvent chờ gtag event_callback (≤1,5s) rồi window.location.assign. Test 4/4, E2E local (mock /api/leads) đạt. Chờ deploy + freelancer đặt chuyển đổi URL. LOG 2026-12-10
 - [x] HR: hạn phản hồi 5 ngày làm việc + job "Đã tuyển đủ" vẫn nhận hồ sơ (2026-12-04) — ĐÃ DEPLOY 0e45597, SQL CHECK sếp đã chạy, công tắc BẬT, tồn đọng 28 hồ sơ đã gửi (28 delivered). Cron 9h T2–T6 tự chạy. Theo dõi lần chạy đầu 07/12 (Dharmik). Minor hoãn: xem LOG 2026-12-04
 - [x] HR: ứng viên tự xác nhận/từ chối offer qua link trong mail (2026-12-02) — ĐÃ DEPLOY 2338cf6, E2E PASS. Spec/plan 2026-12-02-hr-offer-self-confirm. LOG 2026-12-02
 

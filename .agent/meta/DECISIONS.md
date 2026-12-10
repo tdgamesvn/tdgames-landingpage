@@ -427,3 +427,8 @@ Lý do: audit SEO (114 bài/3 tháng, nhiều cặp ăn thịt từ khoá, khôn
 - Hồ sơ New/Reviewing quá 5 ngày làm việc (T2–T6, giờ VN, không tính lễ) kể từ ngày nộp mà HR chưa gửi mail tay → cron 9h gửi `response_expired`; New → "Chưa xem – hết hạn", Reviewing → "Lưu hồ sơ". Mail on_hold gia hạn +5 ngày làm việc. KHÔNG dùng `rejected` (tránh luật nộp lại 6 tháng). HR mở lại hồ sơ sau mail hết hạn thì không đóng lần 2.
 - Job "Đã tuyển đủ" (`jobs.is_filled`): không ẩn trên web (sếp muốn tiếp tục thu hồ sơ làm data); đơn mới → Lưu hồ sơ + mail position_filled.
 - Nghỉ lễ dài: tắt công tắc ở tab Mẫu mail (`hr_auto_expire`).
+
+## 2026-12-10 — Form báo giá gửi xong → tải hẳn trang /thank-you
+- Mọi form `ContactShowcaseSection` gửi thành công ⇒ `await trackEvent("generate_lead")` (chờ gtag event_callback, tối đa 1,5s) rồi `window.location.assign("/thank-you")`. Không dùng router.push: cần page_view thật với URL /thank-you cho chuyển đổi theo URL (gtag config đặt page_location lúc tải trang).
+- Conversion chính vẫn là sự kiện (AW-…/N9AB… + GA4 generate_lead). Chuyển đổi theo URL /thank-you (nếu freelancer tạo) chỉ để Phụ — tránh đếm đôi.
+- /thank-you: noindex, follow; không vào sitemap; không chặn trong robots (để bot đọc được noindex).
