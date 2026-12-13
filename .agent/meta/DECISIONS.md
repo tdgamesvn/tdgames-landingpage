@@ -432,3 +432,6 @@ Lý do: audit SEO (114 bài/3 tháng, nhiều cặp ăn thịt từ khoá, khôn
 - Mọi form `ContactShowcaseSection` gửi thành công ⇒ `await trackEvent("generate_lead")` (chờ gtag event_callback, tối đa 1,5s) rồi `window.location.assign("/thank-you")`. Không dùng router.push: cần page_view thật với URL /thank-you cho chuyển đổi theo URL (gtag config đặt page_location lúc tải trang).
 - Conversion chính vẫn là sự kiện (AW-…/N9AB… + GA4 generate_lead). Chuyển đổi theo URL /thank-you (nếu freelancer tạo) chỉ để Phụ — tránh đếm đôi.
 - /thank-you: noindex, follow; không vào sitemap; không chặn trong robots (để bot đọc được noindex).
+
+## 2026-12-13 — vps6core đồng bộ giờ bằng htpdate (không dùng NTP)
+Nhà cung cấp chặn UDP 123 ra ngoài → systemd-timesyncd không bao giờ sync (đồng hồ trôi ~47s, làm lệch created_at do app gán với default DB). Dùng htpdate (HTTP Date header, sai số <1s), tắt timesyncd (`timedatectl set-ntp false`). Nếu sau này nhà cung cấp mở UDP 123 thì có thể quay lại timesyncd và gỡ htpdate.
