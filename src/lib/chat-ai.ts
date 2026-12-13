@@ -12,6 +12,7 @@ import {
   guardDraft,
   parseAiReply,
   PRIMARY_MODEL,
+  visitorTail,
   worthDrafting,
   type AiDraft,
   type JobCard,
@@ -141,9 +142,8 @@ export async function draftReplyFor(threadId: string, triggerId: string): Promis
     if (!lastVisitor || lastVisitor.id !== triggerId) return; // có tin mới hơn → lần gọi sau lo
     const lastIdx = history.findIndex((m) => m.id === triggerId);
     if (history.slice(lastIdx + 1).some((m) => m.sender === "staff")) return; // staff đã trả lời
-    // Gộp các tin khách liền nhau cuối cùng để xét "rác".
-    const tail: string[] = [];
-    for (let i = history.length - 1; i >= 0 && history[i].sender === "visitor"; i--) tail.unshift(history[i].body);
+    // Gộp các tin khách liền nhau tới tin kích hoạt (bỏ qua câu soạn sẵn / form email) để xét "rác".
+    const tail = visitorTail(history, lastIdx);
     if (!worthDrafting(tail.join(" "))) return;
 
     // Giữ chỗ TRƯỚC rồi mới đếm (dòng giữ chỗ tính luôn chi phí dự kiến) → nhiều request cùng lúc không vượt trần

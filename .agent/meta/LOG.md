@@ -6910,3 +6910,14 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Next: deploy; báo freelancer URL `https://tdgamestudio.com/thank-you` (có thể đặt chuyển đổi "Lượt xem trang" URL chứa /thank-you — nếu đặt thêm thì để Phụ, tránh đếm trùng với conversion sự kiện đang là Chính).
 - (tiếp) Sếp chọn Gmail công ty thay vì Workspace: tạo `tdgames.mkt@gmail.com` (khôi phục = sếp, 2FA = số freelancer). Em gửi hướng dẫn mời: Ads 620-246-9844 quyền Chuẩn; GA4 cấp TÀI SẢN tdgamestudio.com quyền Biên tập viên (không cấp account Firebase); GSC Toàn quyền. Xác minh nhà quảng cáo chỉ Admin làm → sếp tự tải ĐKKD. Dặn freelancer không xoá Ads Script báo cáo hằng giờ + chuyển đổi URL /thank-you để Phụ.
 - (tiếp) Xác minh nhà quảng cáo Ads ĐÃ XONG (4 nhiệm vụ ✓, "Advertiser identity verified – TD GAMES COMPANY LIMITED") → không cần gửi ĐKKD. Banner Ads: "Yêu cầu hình thức thanh toán mới — không thể tính phí phương thức hiện tại" (1/3 cảnh báo) → sếp tự sửa. Sheet 08:44 UTC 10/12: chiến dịch PAUSED, 0 hiển thị 08–09/12 — sếp xác nhận TỰ dừng để freelancer tiếp quản. Từ giờ em chỉ đọc/báo cáo Ads, không tự đẩy lệnh tab `lenh` trừ khi sếp bảo.
+
+## 2026-12-12 — Đóng 3 luồng chat bị nhắc Discord mãi
+- Sếp hỏi vì sao Discord nhắc "3 khách đang chờ người trả lời chat" mỗi 2 giờ: cron nhắc mọi luồng status=open + needs_human, không có giới hạn thời gian → chỉ dừng khi trả lời trong /hr hoặc bấm ✓ Đóng. Liên hệ khách qua kênh ngoài thì hệ thống không biết.
+- Sếp xác nhận đã phản hồi khách → em đóng 3 luồng trên prod (status=closed, needs_human=false): Dang Toan, trung, Jovin. Kiểm lại: 0 luồng open+needs_human.
+- Mở: đề xuất (chưa làm) giãn nhịp nhắc cho luồng chờ quá X ngày.
+
+## 2026-12-13 — Sửa: AI chat im lặng khi khách gõ xong bấm nút có sẵn ngay
+- Sếp hỏi luồng Khách #c103 (US, 05:00 13/12) có được AI tự trả lời không. DB: chat_ai_mode=auto nhưng KHÔNG có dòng chat_ai_drafts nào. Khách gõ "How much are your services" rồi 7s sau bấm nút "💰 How much does it cost?" → chỉ nhận câu soạn sẵn. Sếp duyệt → đóng luồng c103.
+- Nguyên nhân gốc: `draftReplyFor` gộp `tail` tin khách tính từ CUỐI lịch sử; sau debounce 6s tin cuối là `system/canned_answer` → tail rỗng → `worthDrafting("")` false → return im lặng (chưa giữ chỗ nháp nên không có dấu vết). Cùng lỗi với Jovin 25/11: tin "i need a constant vendor…" 0 nháp vì `system/contact_form` đứng sau.
+- Sửa: `visitorTail(history, triggerIdx)` (chat-ai-core.ts, thuần) — gộp tin khách liền nhau TỚI tin kích hoạt, bỏ qua tin hệ thống, dừng ở staff/AI. Test mới tái hiện 2 ca prod (đỏ trước, xanh sau); chat*.test 44/44, tsc + eslint sạch; gitnexus impact draftReplyFor LOW, detect_changes low.
+- Phụ (chưa sửa): created_at tin do app gán (giờ VPS) lệch ~34s so với default DB (thread.created_at, contact_form) → thứ tự lịch sử có thể lẫn. Cân nhắc kiểm đồng hồ VPS.

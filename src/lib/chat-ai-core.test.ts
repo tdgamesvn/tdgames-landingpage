@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildPrompt, estimateCostUsd, guardDraft, parseAiReply, worthDrafting, type AiDraft } from "./chat-ai-core.ts";
+import { buildPrompt, estimateCostUsd, guardDraft, parseAiReply, visitorTail, worthDrafting, type AiDraft } from "./chat-ai-core.ts";
 
 const kb = [
   { id: "a", title: "Revisions", content: "Three revision rounds per asset. Quote within 24–48h via /contact." },
@@ -61,6 +61,25 @@ test("guardDraft: bắt số / email / link / nguồn bịa", () => {
 test("worthDrafting bỏ tin rác", () => {
   for (const s of ["ok", "Thanks!", "👍", "?", "hi"]) assert.equal(worthDrafting(s), false, s);
   for (const s of ["How much for 10 icons?", "Bạn có tuyển animator không"]) assert.equal(worthDrafting(s), true, s);
+});
+
+test("visitorTail: tin khách liền nhau kết thúc ở tin kích hoạt, bỏ qua tin hệ thống", () => {
+  const v = (body: string, kind = "text") => ({ sender: "visitor" as const, kind, body });
+  const sys = (kind: string) => ({ sender: "system" as const, kind, body: "…" });
+  // Khách gõ rồi bấm nút có sẵn ngay sau đó (prod 2026-12-13): tin cuối là câu soạn sẵn → trước đây tail rỗng, AI im.
+  assert.deepEqual(visitorTail([v("How much are your services"), v("💰 How much does it cost?", "quick_reply"), sys("canned_answer")], 0), [
+    "How much are your services",
+  ]);
+  // Form để lại email chen giữa / sau tin khách (prod 2026-11-25).
+  assert.deepEqual(visitorTail([v("Hey are you available ?"), sys("contact_form"), v("i need a vendor"), sys("contact_form")], 2), [
+    "Hey are you available ?",
+    "i need a vendor",
+  ]);
+  // Dừng ở tin staff / AI gần nhất.
+  assert.deepEqual(
+    visitorTail([v("a"), { sender: "ai", kind: "text", body: "x" }, v("hi"), v("How much?")], 3),
+    ["hi", "How much?"],
+  );
 });
 
 test("estimateCostUsd theo giá Sonnet 5.5", () => {

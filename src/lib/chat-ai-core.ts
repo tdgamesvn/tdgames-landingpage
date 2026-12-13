@@ -15,6 +15,21 @@ export const FALLBACK_MODEL = "gpt-6.1-sol";
 const HISTORY_LIMIT = 14;
 const MAX_ANSWER = 1200;
 
+/**
+ * Các tin khách liền nhau tính tới tin kích hoạt (gồm cả nó), dừng ở tin staff / AI gần nhất.
+ * Bỏ qua tin hệ thống (câu soạn sẵn của nút bấm, form email) — trước đây tail tính từ CUỐI lịch sử nên
+ * khách gõ xong bấm nút ngay (tin cuối = câu soạn sẵn) → tail rỗng → AI im lặng.
+ */
+export function visitorTail(history: HistoryMsg[], triggerIdx: number): string[] {
+  const out: string[] = [];
+  for (let i = triggerIdx; i >= 0; i--) {
+    const m = history[i];
+    if (m.sender === "staff" || m.sender === "ai") break;
+    if (m.sender === "visitor") out.unshift(m.body);
+  }
+  return out;
+}
+
 export function estimateCostUsd(inputTokens: number, outputTokens: number): number {
   return (inputTokens * PRICE_IN_PER_MTOK + outputTokens * PRICE_OUT_PER_MTOK) / 1_000_000;
 }
