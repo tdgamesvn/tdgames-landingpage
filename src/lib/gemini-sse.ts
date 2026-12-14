@@ -26,6 +26,30 @@ export function textFromGeminiSse(raw: string): string {
   return text;
 }
 
+/**
+ * Lỗi HTTP của Gemini → câu báo lỗi cho HR (lưu vào analysis_error).
+ * Kèm status + message của Google để biết ngay nguyên nhân — 2026-12-11 chỉ ghi
+ * "upload start lỗi 403", tới khi xem thì đã hết lỗi, không còn biết vì sao.
+ */
+export function geminiErrorMessage(stage: string, status: number, body: string): string {
+  let head = `Gemini ${stage} lỗi ${status}`;
+  let detail = body.trim();
+  try {
+    const err = JSON.parse(body)?.error;
+    if (err && typeof err === "object") {
+      if (err.status) head += ` ${err.status}`;
+      detail = String(err.message ?? "");
+    }
+  } catch {
+    // không phải JSON — giữ nguyên body
+  }
+  if (status === 402 || /prepayment credits|credits are depleted/i.test(detail)) {
+    return `${head}: Gemini hết tiền nạp — nạp credit ở AI Studio (ai.studio/projects → Billing) rồi bấm Phân tích lại.`;
+  }
+  detail = detail.replace(/AIza[\w-]+/g, "[key]").slice(0, 200);
+  return detail ? `${head}: ${detail}` : head;
+}
+
 /** Gemini quá tải/giới hạn (429/500/503) → chờ rồi thử lại: 20s, 40s, 60s. Hết lượt hoặc lỗi khác → null. */
 export function geminiRetryDelayMs(status: number, attempt: number): number | null {
   if (![429, 500, 503].includes(status) || attempt > 3) return null;

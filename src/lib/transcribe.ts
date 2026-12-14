@@ -1,6 +1,6 @@
 import "server-only";
 
-import { geminiRetryDelayMs, textFromGeminiSse } from "./gemini-sse";
+import { geminiErrorMessage, geminiRetryDelayMs, textFromGeminiSse } from "./gemini-sse";
 import { geminiAudioMime } from "./interview-audio";
 
 /**
@@ -79,7 +79,8 @@ async function geminiUpload(
     signal: AbortSignal.timeout(60_000),
   });
   if (!startRes.ok) {
-    throw new TranscribeError(`Gemini upload start lỗi ${startRes.status}`);
+    const errBody = await startRes.text().catch(() => "");
+    throw new TranscribeError(geminiErrorMessage("upload start", startRes.status, errBody));
   }
   const uploadUrl = startRes.headers.get("x-goog-upload-url");
   if (!uploadUrl) throw new TranscribeError("Gemini không trả upload URL");
@@ -94,7 +95,10 @@ async function geminiUpload(
     body: new Uint8Array(bytes),
     signal: AbortSignal.timeout(600_000),
   });
-  if (!upRes.ok) throw new TranscribeError(`Gemini upload lỗi ${upRes.status}`);
+  if (!upRes.ok) {
+    const errBody = await upRes.text().catch(() => "");
+    throw new TranscribeError(geminiErrorMessage("upload", upRes.status, errBody));
+  }
 
   const uploaded = await upRes.json();
   const fileUri: string | undefined = uploaded?.file?.uri;
@@ -156,7 +160,7 @@ async function transcribeGemini(files: AudioFile[]): Promise<string> {
     if (res.ok) break;
     const delay = geminiRetryDelayMs(res.status, attempt);
     const errBody = await res.text().catch(() => "");
-    if (delay === null) throw new TranscribeError(`Gemini lỗi ${res.status}: ${errBody.slice(0, 200)}`);
+    if (delay === null) throw new TranscribeError(geminiErrorMessage("gỡ băng", res.status, errBody));
     await new Promise((r) => setTimeout(r, delay));
   }
 
