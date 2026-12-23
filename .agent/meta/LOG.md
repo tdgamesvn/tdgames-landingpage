@@ -6940,3 +6940,4 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Kiểm: 342/342 test hr, tsc + eslint sạch, build OK, API + UI local (2D VFX Artist bật/tắt rồi trả về như cũ; Graphic Designer chỉ xem hộp thoại). Chưa gửi mail position_paused nào, chưa thử nộp đơn vào job tạm dừng.
 - DB: cột + index đã áp prod. CHƯA PUSH: chờ sếp chạy phần 3 của migration 20261223000000_job_paused (DROP/ADD CHECK kind). Push trước khi chạy → mail tự động không gửi được, mail gửi tay không lưu lịch sử.
 - Next Step: sếp báo đã chạy SQL → kiểm pg_constraint có position_paused → push → smoke prod.
+- (tiếp) Sếp đã chạy SQL (kiểm pg_constraint 2 bảng có position_paused) → ĐÃ DEPLOY c796f4c (CI OK). Smoke prod: xem trước mail tạm dừng, bật/tắt cờ trên 2D VFX Artist (job nháp), trang careers/hr. Chưa có mail position_paused thật / đơn thật vào job tạm dừng — theo dõi lần đầu.

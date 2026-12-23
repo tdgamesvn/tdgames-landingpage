@@ -2,7 +2,7 @@
 
 ## Doing
 
-- [ ] HR: nút "Tạm dừng" tuyển cho job (2026-12-23) — code xong, đã commit, CHƯA PUSH: chờ sếp chạy SQL CHECK (phần 3 migration 20261223000000_job_paused) rồi push + smoke prod. LOG 2026-12-23
+- [x] HR: nút "Tạm dừng" tuyển cho job (2026-12-23) — ĐÃ DEPLOY c796f4c, SQL CHECK sếp đã chạy, smoke prod OK. Theo dõi đơn/mail đầu tiên vào job tạm dừng. LOG 2026-12-23
 - [ ] Form báo giá: gửi xong chuyển sang /thank-you (yêu cầu freelancer Ads Diệu Ngoan) (2026-12-10) — trang noindex, không vào sitemap; trackEvent chờ gtag event_callback (≤1,5s) rồi window.location.assign. Test 4/4, E2E local (mock /api/leads) đạt. ĐÃ DEPLOY 57d3dd8 (CI OK, prod 200 + noindex, bundle có redirect + AW conversion). Chờ freelancer đặt chuyển đổi URL + lead thật đầu tiên. LOG 2026-12-10
 - [x] HR: hạn phản hồi 5 ngày làm việc + job "Đã tuyển đủ" vẫn nhận hồ sơ (2026-12-04) — ĐÃ DEPLOY 0e45597, SQL CHECK sếp đã chạy, công tắc BẬT, tồn đọng 28 hồ sơ đã gửi (28 delivered). Cron 9h T2–T6 tự chạy. Theo dõi lần chạy đầu 07/12 (Dharmik). Minor hoãn: xem LOG 2026-12-04
 - [x] HR: ứng viên tự xác nhận/từ chối offer qua link trong mail (2026-12-02) — ĐÃ DEPLOY 2338cf6, E2E PASS. Spec/plan 2026-12-02-hr-offer-self-confirm. LOG 2026-12-02
