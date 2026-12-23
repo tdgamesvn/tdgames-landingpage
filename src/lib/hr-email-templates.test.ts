@@ -167,7 +167,7 @@ for (const offer of [null, undefined, { startDate: "" }, { startDate: "01/12" },
   cases.push({ kind: "offer", candidateName: "A", jobTitle: "Dev", offer });
 }
 // Loại mới (2026-10-30) không có bản cũ để đối chiếu — test riêng ở cuối file.
-const NEW_KINDS: readonly string[] = ["response_expired", "on_hold", "position_filled", "duplicate_rejection", "freelance_received", "freelance_not_open", "offer_declined", "onboard_reminder"];
+const NEW_KINDS: readonly string[] = ["response_expired", "on_hold", "position_filled", "position_paused", "duplicate_rejection", "freelance_received", "freelance_not_open", "offer_declined", "onboard_reminder"];
 for (const kind of CANDIDATE_EMAIL_KINDS.filter((k) => !NEW_KINDS.includes(k))) {
   cases.push({ kind, candidateName: "  ", jobTitle: "" });
 }
@@ -370,6 +370,18 @@ test("on_hold: có vị trí, hạn phản hồi, mời trả lời mail, chữ 
 test("on_hold: thiếu replyBy → tự tính hôm nay + 5 ngày làm việc (không để trống)", () => {
   const vars = templateVars({ kind: "on_hold", candidateName: "A", jobTitle: "Dev" });
   assert.match(vars.han_phan_hoi, /^Thứ (Hai|Ba|Tư|Năm|Sáu|Bảy) \d{2}\/\d{2}\/\d{4}$|^Chủ Nhật \d{2}\/\d{2}\/\d{4}$/);
+});
+
+test("position_paused: báo tạm dừng, lưu hồ sơ, liên hệ khi mở lại; không nói đã tìm được người", () => {
+  assert.equal(KIND_LABEL.position_paused, "Vị trí tạm dừng tuyển");
+  assert.equal(isSystemOnlyKind("position_paused"), false);
+  const d = buildDraft({ kind: "position_paused", candidateName: "An", jobTitle: "2D Artist" });
+  assert.match(d.text, /Chào An/);
+  assert.match(d.text, /2D Artist/);
+  assert.match(d.text, /tạm dừng tuyển/);
+  assert.match(d.text, /lưu hồ sơ/);
+  assert.match(d.text, /mở lại/);
+  assert.doesNotMatch(d.text, /đã tìm được ứng viên/);
 });
 
 test("position_filled: cảm ơn, đã tìm được ứng viên phù hợp, lưu hồ sơ, không chê hồ sơ", () => {

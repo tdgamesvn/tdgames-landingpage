@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
   const [{ data: staff, error: staffErr }, job, st, def, priors, referrers] = await Promise.all([
     supabase.from("hr_users").select("id, role, ref_codes, display_name").eq("disabled", false),
-    supabase.from("jobs").select("leader_user_id, title, type, accepts_freelance, is_filled").eq("id", job_id).maybeSingle(),
+    supabase.from("jobs").select("leader_user_id, title, type, accepts_freelance, is_filled, is_paused").eq("id", job_id).maybeSingle(),
     supabase.from("application_statuses").select("key, position, kind"),
     supabase.from("app_settings").select("value").eq("key", DEFAULT_ASSIGNEE_KEY).maybeSingle(),
     loadPriorApps(String(email), input.phone ? String(input.phone) : null),
@@ -107,9 +107,9 @@ export async function POST(request: Request) {
   const freelance = autoRejected
     ? null
     : freelanceIntake(work_type, jobAcceptsFreelance(job.data as { type?: string | null; accepts_freelance?: boolean | null } | null));
-  // Job đã tuyển đủ (2026-12-04): vẫn nhận đơn để lưu data → thẳng Lưu hồ sơ + mail "Vị trí đã tuyển đủ".
+  // Job đã tuyển đủ (2026-12-04) / tạm dừng (2026-12-23): vẫn nhận đơn để lưu data → thẳng Lưu hồ sơ + mail báo tương ứng.
   // Nộp trùng bị auto-reject và freelancer giữ luồng riêng (ưu tiên trước).
-  const filled = autoRejected || freelance ? null : filledIntake(job.data as { is_filled?: boolean | null } | null, work_type);
+  const filled = autoRejected || freelance ? null : filledIntake(job.data as { is_filled?: boolean | null; is_paused?: boolean | null } | null, work_type);
   const initialStatus = freelance?.status ?? filled?.status ?? "new";
   // Chỉ giao khi người đó xem được hồ sơ ở status ban đầu của job này.
   const assignable = (u: { id: string; role: HrRole } | null) =>
@@ -235,7 +235,9 @@ export async function POST(request: Request) {
   const freelanceLine = freelance
     ? `🧩 Freelancer → tab Freelancer${freelance.jobOpen ? "" : " (job chưa mở freelance)"}`
     : filled
-      ? "🔒 Job đã tuyển đủ → Lưu hồ sơ + mail báo vị trí đã tuyển đủ"
+      ? filled.ackKind === "position_paused"
+        ? "⏸️ Job tạm dừng tuyển → Lưu hồ sơ + mail báo vị trí tạm dừng tuyển"
+        : "🔒 Job đã tuyển đủ → Lưu hồ sơ + mail báo vị trí đã tuyển đủ"
       : null;
 
   // Mail cảm ơn tự động (nền, sau khi trả lời) — mọi lỗi chỉ log, không ảnh hưởng việc nộp đơn.

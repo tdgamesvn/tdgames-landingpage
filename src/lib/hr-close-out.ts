@@ -11,6 +11,16 @@ export const TALENT_POOL_STATUS = "talent_pool";
 export const TALENT_POOL_MISSING =
   "Chưa có trạng thái “Lưu hồ sơ” (key talent_pool) — vào Trạng thái pipeline tạo lại (đúng key talent_pool) rồi thử lại";
 
+/** Lý do đóng nhận: đã tuyển đủ, hoặc tạm dừng tuyển (chưa tuyển được, 2026-12-23). */
+export type CloseOutReason = "filled" | "paused";
+export const CLOSE_OUT_MAIL_KIND = { filled: "position_filled", paused: "position_paused" } as const;
+
+/** Thiếu → "filled" (client cũ); giá trị lạ → null. */
+export function closeOutReason(raw: unknown): CloseOutReason | null {
+  if (raw === undefined || raw === null || raw === "filled") return "filled";
+  return raw === "paused" ? "paused" : null;
+}
+
 /** Tối đa số hồ sơ mỗi request (giữ request ngắn, dưới timeout proxy). */
 export const CLOSE_OUT_MAX = 30;
 /** Hộp thoại chia danh sách đã chọn thành từng lô cỡ này, gửi lần lượt. */
@@ -73,7 +83,7 @@ export function closeOutCandidates(apps: CloseOutApp[], o: Opts & { excludeId?: 
 }
 
 /**
- * Mail cho 1 hồ sơ: "send" | "already_mailed" (đã có mail position_filled trước đó → không gửi lại) |
+ * Mail cho 1 hồ sơ: "send" | "already_mailed" (đã có mail cùng loại trước đó → không gửi lại) |
  * "no_email" | "skip" (không bật gửi mail). Hồ sơ vẫn được chuyển sang Lưu hồ sơ ở mọi trường hợp trừ gửi lỗi.
  */
 export function closeOutMailAction(i: {
@@ -88,6 +98,7 @@ export function closeOutMailAction(i: {
 }
 
 /** 1 dòng Discord (kênh hr, không tag ai). */
-export function closeOutSummary(i: { actor: string; job: string; mailed: number; moved: number }): string {
-  return `📮 ${i.actor} báo vị trí đã tuyển đủ — ${i.job}: gửi mail ${i.mailed} ứng viên, chuyển ${i.moved} hồ sơ sang Lưu hồ sơ`;
+export function closeOutSummary(i: { actor: string; job: string; mailed: number; moved: number; reason?: CloseOutReason }): string {
+  const head = i.reason === "paused" ? `⏸️ ${i.actor} báo vị trí tạm dừng tuyển` : `📮 ${i.actor} báo vị trí đã tuyển đủ`;
+  return `${head} — ${i.job}: gửi mail ${i.mailed} ứng viên, chuyển ${i.moved} hồ sơ sang Lưu hồ sơ`;
 }

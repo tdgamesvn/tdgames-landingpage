@@ -435,3 +435,6 @@ Lý do: audit SEO (114 bài/3 tháng, nhiều cặp ăn thịt từ khoá, khôn
 
 ## 2026-12-13 — vps6core đồng bộ giờ bằng htpdate (không dùng NTP)
 Nhà cung cấp chặn UDP 123 ra ngoài → systemd-timesyncd không bao giờ sync (đồng hồ trôi ~47s, làm lệch created_at do app gán với default DB). Dùng htpdate (HTTP Date header, sai số <1s), tắt timesyncd (`timedatectl set-ntp false`). Nếu sau này nhà cung cấp mở UDP 123 thì có thể quay lại timesyncd và gỡ htpdate.
+
+## 2026-12-23 — Job "Tạm dừng tuyển" (`jobs.is_paused`)
+- Cùng hành vi "Đã tuyển đủ" (không ẩn web, đơn mới → Lưu hồ sơ) nhưng mail `position_paused`, không nói đã tìm được người. Hai cờ is_filled / is_paused không bật cùng lúc. Muốn ẩn hẳn khỏi web thì chuyển Draft.

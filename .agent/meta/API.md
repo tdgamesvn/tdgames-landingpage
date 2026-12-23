@@ -206,3 +206,8 @@ Quyền: `referrals.view` (Sếp, HR, Kế toán), `referrals.manage` (Sếp, HR
 - `GET/PUT /api/hr/email-templates/auto-expire` `{ enabled }` (emails.templates) — app_settings `hr_auto_expire` ("off" = tắt).
 - `PATCH /api/hr/jobs/[id]` nhận thêm `is_filled: boolean` (apps.edit hoặc jobs.manage) → server đặt `filled_at`.
 - `POST /api/applications`: job `is_filled` + đơn không phải freelancer + không auto-reject trùng → status `talent_pool` + mail tự động `position_filled` (1/hồ sơ, 1/hộp thư/24h).
+
+## HR — job tạm dừng tuyển (2026-12-23)
+- `PATCH /api/hr/jobs/[id]` nhận `is_paused: boolean` (apps.edit hoặc jobs.manage) → server đặt `paused_at`; bật cờ này tắt `is_filled` và ngược lại; cả hai true → 400.
+- `GET /api/hr/jobs/[id]/close-out?reason=paused`, `POST … { application_ids, send_mail, reason: "paused" }` → mail `position_paused`; thiếu reason = "filled".
+- `POST /api/applications`: job `is_paused` + đơn không phải freelancer → `talent_pool` + mail tự động `position_paused`.

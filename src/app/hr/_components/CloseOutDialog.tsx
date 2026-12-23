@@ -2,7 +2,7 @@
 
 /**
  * Hộp thoại "Báo đã tuyển đủ" cho 1 job: chọn ứng viên đang mở → (tuỳ chọn) gửi mail "Vị trí đã tuyển đủ"
- * → chuyển sang "Lưu hồ sơ". Mở từ JobsView (nút "Đã tuyển đủ") hoặc gợi ý khi offer "Đã nhận".
+ * → chuyển sang "Lưu hồ sơ". `reason="paused"`: "Tạm dừng tuyển" (chưa tuyển được), mail riêng. Mở từ JobsView (nút "Đã tuyển đủ") hoặc gợi ý khi offer "Đã nhận".
  * Server: GET/POST /api/hr/jobs/[id]/close-out.
  */
 
@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { CircleAlert, CircleCheck, Send, X } from "lucide-react";
 import { hrFetch, useHrSession } from "./HrSession";
 import { KIND_LABEL } from "@/lib/hr-email";
-import { CLOSE_OUT_CHUNK, TALENT_POOL_STATUS } from "@/lib/hr-close-out";
+import { CLOSE_OUT_CHUNK, CLOSE_OUT_MAIL_KIND, TALENT_POOL_STATUS, type CloseOutReason } from "@/lib/hr-close-out";
 import { formatInterviewTime } from "@/lib/interview-schedule";
 import type { Job } from "@/app/admin/_lib/types";
 
@@ -34,8 +34,14 @@ export async function countOpenCandidates(jobId: string, excludeId?: string): Pr
   return j.candidates?.length ?? 0;
 }
 
+const COPY = {
+  filled: { title: "Báo đã tuyển đủ", mark: "Đánh dấu job đã tuyển đủ", done: "Đã đánh dấu job đã tuyển đủ.", only: "Đánh dấu đã tuyển đủ" },
+  paused: { title: "Tạm dừng tuyển", mark: "Tạm dừng tuyển job", done: "Đã tạm dừng tuyển job.", only: "Tạm dừng, giữ nguyên ứng viên" },
+} as const;
+
 export default function CloseOutDialog({
   jobId,
+  reason = "filled",
   excludeId,
   statusLabel,
   onClose,
@@ -43,17 +49,20 @@ export default function CloseOutDialog({
   onFilled,
 }: {
   jobId: string;
+  reason?: CloseOutReason;
   /** Bỏ khỏi danh sách (ứng viên vừa nhận offer). */
   excludeId?: string;
   statusLabel: (key: string) => string;
   onClose: () => void;
   /** Hồ sơ đã chuyển sang Lưu hồ sơ — cập nhật danh sách tại chỗ. */
   onMoved: (ids: string[], status: string) => void;
-  /** Job vừa được đánh dấu "Đã tuyển đủ" (is_filled) — cập nhật thẻ job tại chỗ. */
+  /** Job vừa được đánh dấu "Đã tuyển đủ" / "Tạm dừng" — cập nhật thẻ job tại chỗ. */
   onFilled?: (job: Job) => void;
 }) {
   const { can } = useHrSession();
   const canMail = can("emails.send");
+  const copy = COPY[reason];
+  const mailLabel = KIND_LABEL[CLOSE_OUT_MAIL_KIND[reason]];
   const [info, setInfo] = useState<Info | null>(null);
   const [loadError, setLoadError] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -63,12 +72,12 @@ export default function CloseOutDialog({
   const [results, setResults] = useState<Result[] | null>(null);
   // Tiến độ khi chạy theo lô: số hồ sơ đã xử lý / tổng.
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  // Đã bật cờ "Đã tuyển đủ" cho job (job vẫn nhận đơn; đơn mới → Lưu hồ sơ + mail báo).
+  // Đã bật cờ "Đã tuyển đủ" / "Tạm dừng" cho job (job vẫn nhận đơn; đơn mới → Lưu hồ sơ + mail báo).
   const [filled, setFilled] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    const q = excludeId ? `?exclude=${encodeURIComponent(excludeId)}` : "";
+    const q = `?reason=${reason}${excludeId ? `&exclude=${encodeURIComponent(excludeId)}` : ""}`;
     hrFetch(`/api/hr/jobs/${jobId}/close-out${q}`)
       .then(async (r) => {
         const j = await r.json().catch(() => ({}));
@@ -84,7 +93,7 @@ export default function CloseOutDialog({
     return () => {
       alive = false;
     };
-  }, [jobId, excludeId]);
+  }, [jobId, excludeId, reason]);
 
   // Esc chỉ đóng hộp thoại này (bắt ở pha capture để hồ sơ phía sau không đóng theo).
   useEffect(() => {
@@ -111,15 +120,15 @@ export default function CloseOutDialog({
     });
   }
 
-  /** Bật cờ "Đã tuyển đủ" của job (lỗi → throw). */
+  /** Bật cờ "Đã tuyển đủ" / "Tạm dừng" của job (lỗi → throw). */
   async function markFilled() {
     const res = await hrFetch(`/api/hr/jobs/${jobId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ is_filled: true }),
+      body: JSON.stringify(reason === "paused" ? { is_paused: true } : { is_filled: true }),
     });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`Không đánh dấu được job đã tuyển đủ: ${j.error ?? `HTTP ${res.status}`}`);
+    if (!res.ok) throw new Error(`Không đổi được trạng thái job: ${j.error ?? `HTTP ${res.status}`}`);
     setFilled(true);
     if (j.job) onFilled?.(j.job as Job);
   }
@@ -139,8 +148,8 @@ export default function CloseOutDialog({
   async function run() {
     if (!info || chosen.length === 0) return;
     const ask = mailCount > 0
-      ? `Đánh dấu job đã tuyển đủ, gửi mail “${KIND_LABEL.position_filled}” tới ${mailCount} ứng viên${info.mode === "live" ? " (GỬI THẬT)" : ""} và chuyển ${chosen.length} hồ sơ sang Lưu hồ sơ?`
-      : `Đánh dấu job đã tuyển đủ và chuyển ${chosen.length} hồ sơ sang Lưu hồ sơ (không gửi mail)?`;
+      ? `${copy.mark}, gửi mail “${mailLabel}” tới ${mailCount} ứng viên${info.mode === "live" ? " (GỬI THẬT)" : ""} và chuyển ${chosen.length} hồ sơ sang Lưu hồ sơ?`
+      : `${copy.mark} và chuyển ${chosen.length} hồ sơ sang Lưu hồ sơ (không gửi mail)?`;
     if (!confirm(ask)) return;
     setRunning(true);
     setRunError("");
@@ -154,7 +163,7 @@ export default function CloseOutDialog({
         const res = await hrFetch(`/api/hr/jobs/${jobId}/close-out`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ application_ids: ids.slice(i, i + CLOSE_OUT_CHUNK), send_mail: mailing }),
+          body: JSON.stringify({ application_ids: ids.slice(i, i + CLOSE_OUT_CHUNK), send_mail: mailing, reason }),
         });
         const j = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(j.error ?? `HTTP ${res.status}`);
@@ -182,13 +191,13 @@ export default function CloseOutDialog({
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4" onClick={() => !running && onClose()}>
       <div
         role="dialog"
-        aria-label="Báo đã tuyển đủ"
+        aria-label={copy.title}
         className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 hr-sheet p-6 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-white">Báo đã tuyển đủ</h3>
+            <h3 className="text-base font-bold text-white">{copy.title}</h3>
             <p className="mt-1 text-xs text-white/50">
               {info ? <>Job <span className="font-semibold text-white/70">{info.job.title}</span> — ứng viên đang mở</> : "Đang tải…"}
             </p>
@@ -205,12 +214,12 @@ export default function CloseOutDialog({
         {info && !results && (
           <>
             <p className="text-[12px] text-white/50">
-              Job vẫn hiện trên website và vẫn nhận đơn; ai nộp thêm sẽ vào Lưu hồ sơ và nhận mail “{KIND_LABEL.position_filled}”. Mở lại bằng nút “Tuyển lại” ở tab Jobs.
+              Job vẫn hiện trên website và vẫn nhận đơn; ai nộp thêm sẽ vào Lưu hồ sơ và nhận mail “{mailLabel}”. Mở lại bằng nút “Tuyển lại” ở tab Jobs.
             </p>
-            {info.candidates.length === 0 ? (
+            {info.candidates.length === 0 || filled ? (
               filled ? (
                 <p role="status" className="text-[13px] text-white/80">
-                  <CircleCheck className="hr-ico" /> Đã đánh dấu job đã tuyển đủ.
+                  <CircleCheck className="hr-ico" /> {copy.done}
                 </p>
               ) : (
                 <p className="text-[13px] text-white/60">Job này không còn ứng viên nào đang mở.</p>
@@ -242,14 +251,14 @@ export default function CloseOutDialog({
               </div>
             )}
 
-            {canMail && info.candidates.length > 0 && (
+            {canMail && !filled && info.candidates.length > 0 && (
               <label className="flex items-center gap-2 text-[13px] text-white/80">
                 <input type="checkbox" checked={sendMail} onChange={(e) => setSendMail(e.target.checked)} />
-                Gửi mail “{KIND_LABEL.position_filled}”
+                Gửi mail “{mailLabel}”
               </label>
             )}
 
-            {mailing && info.candidates.length > 0 && (
+            {mailing && !filled && info.candidates.length > 0 && (
               <>
                 {info.mode === "live" ? (
                   <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300">
@@ -301,17 +310,17 @@ export default function CloseOutDialog({
           <button onClick={onClose} disabled={running} className="hr-secondary-btn">
             {results || filled ? "Đóng" : "Huỷ"}
           </button>
-          {info && !results && info.candidates.length === 0 && !filled && (
+          {info && !results && !running && !filled && (info.candidates.length === 0 || (reason === "paused" && chosen.length === 0)) && (
             <button
               onClick={() => void markOnly()}
               disabled={running}
               className="hr-primary-btn inline-flex items-center gap-1.5 px-5 py-2"
             >
               <CircleCheck className="hr-ico" />
-              {running ? "Đang xử lý…" : "Đánh dấu đã tuyển đủ"}
+              {copy.only}
             </button>
           )}
-          {info && !results && info.candidates.length > 0 && (
+          {info && !results && (!filled || running) && info.candidates.length > 0 && !(reason === "paused" && chosen.length === 0) && (
             <button
               onClick={() => void run()}
               disabled={running || chosen.length === 0}

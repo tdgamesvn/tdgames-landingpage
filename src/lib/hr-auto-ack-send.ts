@@ -30,7 +30,7 @@ export async function readAutoAckEnabled(): Promise<boolean> {
  * Gửi mail cảm ơn cho hồ sơ vừa nộp. Chạy nền (after()) — nhà gọi bắt lỗi chỉ để log.
  * Không CC ai; chữ ký / From / Reply-To theo người support (assignee vừa giao).
  * `kind` mặc định "application_received"; ứng viên freelancer → freelance_received / freelance_not_open;
- * job đã tuyển đủ → position_filled (2026-12-04).
+ * job đã tuyển đủ → position_filled (2026-12-04); job tạm dừng → position_paused (2026-12-23).
  */
 type AckInput = {
   kind?: AckSendKind;
@@ -65,7 +65,7 @@ async function sendApplicationAckNow(app: AckInput): Promise<{ sent: boolean; re
   const since = new Date(Date.now() - AUTO_ACK_DEDUPE_HOURS * 3600_000).toISOString();
   // Cùng email trong 24 giờ qua, MỌI job, mọi loại mail cảm ơn (so lower-case trong JS, tránh ilike với `_`).
   const [recentRes, hourlyCount] = await Promise.all([
-    // Chỉ mail hệ thống tự gửi. Đếm theo nhóm: mail cảm ơn (1/hộp thư/24h mọi job) và position_filled
+    // Chỉ mail hệ thống tự gửi. Đếm theo nhóm: mail cảm ơn (1/hộp thư/24h mọi job) và position_filled/position_paused
     // (cũng 1/hộp thư/24h, riêng nhóm) — nộp job khác rồi nộp job đã đủ trong 24h vẫn được báo, nhưng không
     // spam được hộp thư người khác bằng nhiều đơn vào job đã đủ.
     supabase
@@ -78,7 +78,8 @@ async function sendApplicationAckNow(app: AckInput): Promise<{ sent: boolean; re
   ]);
   if (recentRes.error) throw new Error(`hr_auto_ack dedupe: ${recentRes.error.message}`);
   const kind = app.kind ?? "application_received";
-  const sameGroup = (k: string) => (k === "position_filled") === (kind === "position_filled");
+  const isClosedKind = (k: string) => k === "position_filled" || k === "position_paused";
+  const sameGroup = (k: string) => isClosedKind(k) === isClosedKind(kind);
   const recentCount = (recentRes.data ?? []).filter(
     (r) => sameGroup(String(r.kind)) && String(r.to_email).trim().toLowerCase() === toEmail.toLowerCase(),
   ).length;

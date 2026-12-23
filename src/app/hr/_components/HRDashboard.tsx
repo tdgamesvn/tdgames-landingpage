@@ -37,7 +37,7 @@ import { previousReviewNote } from "@/lib/offer-letter-approval";
 import { leaveAcceptedWarning } from "@/lib/offer-fallback";
 import { normalizeRefCode } from "@/lib/hr-ref-codes";
 import { cvViewerUrl, safeExternalUrl } from "@/lib/cv-viewer";
-import { ArrowLeftRight, ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronsLeft, CircleAlert, CircleCheck, ClipboardCheck, Copy, Ellipsis, FileText, ImageIcon, Link2, MessageSquare, RefreshCw, RotateCcw, Sparkles, Trash2, Trophy, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronsLeft, CircleAlert, CircleCheck, CirclePause, ClipboardCheck, Copy, Ellipsis, FileText, ImageIcon, Link2, MessageSquare, RefreshCw, RotateCcw, Sparkles, Trash2, Trophy, X } from "lucide-react";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -2443,7 +2443,7 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
   }, [canSeeReferrers]);
   const refCode = normalizeRefCode(hhRef) ?? ownRef;
   const [rankingId, setRankingId] = useState<string | null>(null);
-  const [closeOutId, setCloseOutId] = useState<string | null>(null);
+  const [closeOut, setCloseOut] = useState<{ jobId: string; reason: "filled" | "paused" } | null>(null);
   const moveApps = useContext(AppsMovedContext);
   const [openAppId, setOpenAppId] = useState<string | null>(null);
   const openApp = openAppId ? apps.find((a) => a.id === openAppId) : undefined;
@@ -2542,7 +2542,7 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
       const res = await hrFetch(`/api/hr/jobs/${job.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ is_filled: false }),
+        body: JSON.stringify({ is_filled: false, is_paused: false }),
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok) onUpdate(json.job as Job);
@@ -2645,6 +2645,11 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
                     title="Job vẫn hiện trên website; ai nộp thêm vào Lưu hồ sơ + nhận mail báo đã tuyển đủ"
                     className="ml-2 rounded-full border border-teal-500/40 px-2 py-0.5 text-[10px] text-teal-300">Đã tuyển đủ</span>
                 )}
+                {job.is_paused && (
+                  <span
+                    title="Job vẫn hiện trên website; ai nộp thêm vào Lưu hồ sơ + nhận mail báo tạm dừng tuyển"
+                    className="ml-2 rounded-full border border-orange-500/40 px-2 py-0.5 text-[10px] text-orange-300">Tạm dừng</span>
+                )}
               </div>
 
               {/* Actions */}
@@ -2721,8 +2726,8 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
                 )}
 
                 {/* Đã tuyển đủ: bật cờ job + mail "Vị trí đã tuyển đủ" + chuyển ứng viên đang mở sang Lưu hồ sơ.
-                    Job đã đủ → "Tuyển lại" (tắt cờ, không mail). */}
-                {can("apps.edit") && (job.is_filled ? (
+                    Tạm dừng: tương tự, mail "Vị trí tạm dừng tuyển". Job đã đủ / tạm dừng → "Tuyển lại" (tắt cờ, không mail). */}
+                {can("apps.edit") && (job.is_filled || job.is_paused ? (
                   <button
                     onClick={() => void reopenHiring(job)}
                     disabled={toggling === job.id}
@@ -2730,11 +2735,18 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
                     <RotateCcw className="hr-ico" />Tuyển lại
                   </button>
                 ) : (
-                  <button
-                    onClick={() => setCloseOutId(job.id)}
-                    className="rounded-lg border border-white/15 px-3 py-1 text-[10px] text-white/60 hover:bg-white/5 transition-colors">
-                    <CircleCheck className="hr-ico" />Đã tuyển đủ
-                  </button>
+                  <>
+                    <button
+                      onClick={() => setCloseOut({ jobId: job.id, reason: "paused" })}
+                      className="rounded-lg border border-white/15 px-3 py-1 text-[10px] text-white/60 hover:bg-white/5 transition-colors">
+                      <CirclePause className="hr-ico" />Tạm dừng
+                    </button>
+                    <button
+                      onClick={() => setCloseOut({ jobId: job.id, reason: "filled" })}
+                      className="rounded-lg border border-white/15 px-3 py-1 text-[10px] text-white/60 hover:bg-white/5 transition-colors">
+                      <CircleCheck className="hr-ico" />Đã tuyển đủ
+                    </button>
+                  </>
                 ))}
 
                 {/* Bài test */}
@@ -2796,11 +2808,12 @@ function JobsView({ jobs, onUpdate, onCreate, onDelete, apps, onUpdateApp, onDel
         ))}
       </div>
 
-      {closeOutId && (
+      {closeOut && (
         <CloseOutDialog
-          jobId={closeOutId}
+          jobId={closeOut.jobId}
+          reason={closeOut.reason}
           statusLabel={(k) => S.label(k as ApplicationStatus)}
-          onClose={() => setCloseOutId(null)}
+          onClose={() => setCloseOut(null)}
           onMoved={(ids, status) => moveApps(ids, status as ApplicationStatus)}
           onFilled={onUpdate}
         />

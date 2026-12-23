@@ -105,6 +105,13 @@ test("filledIntake: job đã tuyển đủ + fulltime → Lưu hồ sơ + mail p
   assert.equal(filledIntake(null, "fulltime"), null);
 });
 
-test("ACK_SEND_KINDS = mail cảm ơn + position_filled (chống trùng 24h chung)", () => {
-  assert.deepEqual([...ACK_SEND_KINDS], [...ACK_KINDS, "position_filled"]);
+test("filledIntake: job tạm dừng → Lưu hồ sơ + mail position_paused; đủ người ưu tiên hơn; freelancer → null", () => {
+  assert.deepEqual(filledIntake({ is_paused: true }, "fulltime"), { status: "talent_pool", ackKind: "position_paused" });
+  assert.deepEqual(filledIntake({ is_filled: true, is_paused: true }, "parttime"), { status: "talent_pool", ackKind: "position_filled" });
+  assert.equal(filledIntake({ is_paused: true }, "freelancer"), null);
+  assert.equal(filledIntake({ is_filled: false, is_paused: false }, "fulltime"), null);
+});
+
+test("ACK_SEND_KINDS = mail cảm ơn + position_filled + position_paused (chống trùng 24h chung)", () => {
+  assert.deepEqual([...ACK_SEND_KINDS], [...ACK_KINDS, "position_filled", "position_paused"]);
 });

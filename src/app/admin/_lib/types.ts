@@ -136,6 +136,9 @@ export type Job = {
   /** Đã tuyển đủ (2026-12-04): job vẫn hiện trên web, đơn mới → Lưu hồ sơ + mail position_filled. */
   is_filled?: boolean;
   filled_at?: string | null;
+  /** Tạm dừng tuyển (2026-12-23): như is_filled nhưng mail position_paused. Không bật cùng is_filled. */
+  is_paused?: boolean;
+  paused_at?: string | null;
 };
 
 /** Đề test của job (file R2 hoặc link ngoài). */

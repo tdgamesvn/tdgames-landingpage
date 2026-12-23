@@ -5,10 +5,12 @@ import { buildDraft, getHrEmailConfig } from "@/lib/hr-email";
 import { deliverCandidateEmail, resolveCcForApplication } from "@/lib/hr-email-send";
 import {
   CLOSE_OUT_GAP_MS,
+  CLOSE_OUT_MAIL_KIND,
   TALENT_POOL_MISSING,
   TALENT_POOL_STATUS,
   closeOutCandidates,
   closeOutMailAction,
+  closeOutReason,
   closeOutSkipReason,
   closeOutSummary,
   parseCloseOutBody,
@@ -45,12 +47,12 @@ async function loadJob(ctx: HrContext, jobId: string): Promise<{ title: string }
   return { title: String(job.title ?? "") };
 }
 
-/** Mẫu `position_filled` HR đã sửa; lỗi đọc → mẫu mặc định (không chặn). */
-async function loadTemplate(): Promise<{ subject: string; body: string } | null> {
+/** Mẫu mail (position_filled / position_paused) HR đã sửa; lỗi đọc → mẫu mặc định (không chặn). */
+async function loadTemplate(kind: "position_filled" | "position_paused"): Promise<{ subject: string; body: string } | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("hr_email_templates")
     .select("subject, body")
-    .eq("kind", "position_filled")
+    .eq("kind", kind)
     .maybeSingle();
   if (error) console.error("close-out: đọc hr_email_templates lỗi, dùng mẫu mặc định:", error.message);
   return data ? { subject: String(data.subject), body: String(data.body) } : null;
@@ -58,6 +60,7 @@ async function loadTemplate(): Promise<{ subject: string; body: string } | null>
 
 /**
  * Danh sách ứng viên đang mở của job (trong phạm vi) + xem trước mail "Vị trí đã tuyển đủ" + chế độ test/live.
+ * `?reason=paused` → mail "Vị trí tạm dừng tuyển" (mặc định: đã tuyển đủ).
  * `?exclude=<appId>` bỏ 1 hồ sơ (ứng viên vừa nhận offer).
  */
 export async function GET(request: Request, { params }: Ctx) {
@@ -65,6 +68,9 @@ export async function GET(request: Request, { params }: Ctx) {
   if ("response" in auth) return auth.response;
   const { ctx } = auth;
   const { id } = await params;
+  const reason = closeOutReason(new URL(request.url).searchParams.get("reason"));
+  if (!reason) return NextResponse.json({ error: "reason không hợp lệ" }, { status: 400 });
+  const kind = CLOSE_OUT_MAIL_KIND[reason];
   const job = await loadJob(ctx, id);
   if (job instanceof NextResponse) return job;
 
@@ -80,7 +86,7 @@ export async function GET(request: Request, { params }: Ctx) {
   const candidates = closeOutCandidates((apps ?? []) as unknown as CloseOutApp[], { jobId: id, scope, excludeId: exclude });
 
   const cfg = getHrEmailConfig(process.env);
-  const preview = buildDraft({ kind: "position_filled", candidateName: "", jobTitle: job.title }, await loadTemplate());
+  const preview = buildDraft({ kind, candidateName: "", jobTitle: job.title }, await loadTemplate(kind));
   return NextResponse.json({
     job: { id, title: job.title },
     candidates,
@@ -93,7 +99,7 @@ export async function GET(request: Request, { params }: Ctx) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * `{ application_ids, send_mail }`: (tuỳ chọn) gửi mail `position_filled` lần lượt qua đúng pipeline gửi mail
+ * `{ application_ids, send_mail, reason? }`: (tuỳ chọn) gửi mail position_filled / position_paused lần lượt qua đúng pipeline gửi mail
  * hồ sơ, rồi chuyển hồ sơ sang "Lưu hồ sơ". Không bắn thông báo đổi trạng thái từng hồ sơ — chỉ 1 dòng Discord tóm tắt.
  */
 export async function POST(request: Request, { params }: Ctx) {
@@ -102,8 +108,12 @@ export async function POST(request: Request, { params }: Ctx) {
   const { ctx } = auth;
   const { id } = await params;
 
-  const parsed = parseCloseOutBody(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const parsed = parseCloseOutBody(body);
   if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const reason = closeOutReason((body as { reason?: unknown }).reason);
+  if (!reason) return NextResponse.json({ error: "reason không hợp lệ" }, { status: 400 });
+  const kind = CLOSE_OUT_MAIL_KIND[reason];
   const { ids, sendMail } = parsed;
   if (sendMail && !ctx.perms.has("emails.send")) {
     return NextResponse.json({ error: "Bạn không có quyền gửi mail ứng viên" }, { status: 403 });
@@ -124,14 +134,14 @@ export async function POST(request: Request, { params }: Ctx) {
   }
   const byId = new Map(((rows ?? []) as unknown as (CloseOutApp & { assignee_user_id: string | null })[]).map((r) => [r.id, r]));
   const openKeys = scope.statuses.filter((s) => s.kind === "open").map((s) => s.key);
-  const template = sendMail ? await loadTemplate() : null;
-  // Chống gửi trùng (bấm lại / lô trước lỗi giữa chừng): hồ sơ đã có mail position_filled thì không gửi nữa.
+  const template = sendMail ? await loadTemplate(kind) : null;
+  // Chống gửi trùng (bấm lại / lô trước lỗi giữa chừng): hồ sơ đã có mail cùng loại thì không gửi nữa.
   const alreadyMailed = new Set<string>();
   if (sendMail) {
     const { data: prev, error: prevErr } = await supabase
       .from("candidate_emails")
       .select("application_id")
-      .eq("kind", "position_filled")
+      .eq("kind", kind)
       .in("application_id", ids);
     if (prevErr) return NextResponse.json({ error: `Không kiểm tra được mail đã gửi: ${prevErr.message}` }, { status: 500 });
     for (const r of prev ?? []) alreadyMailed.add(String(r.application_id));
@@ -157,17 +167,17 @@ export async function POST(request: Request, { params }: Ctx) {
       if (sentAny) await sleep(CLOSE_OUT_GAP_MS);
       sentAny = true;
       try {
-        const resolved = await resolveCcForApplication(cfg, "position_filled", ctx.user, {
+        const resolved = await resolveCcForApplication(cfg, kind, ctx.user, {
           jobId: app.job_id,
           assigneeId: app.assignee_user_id ?? null,
         });
         const draft = buildDraft(
-          { kind: "position_filled", candidateName: name, jobTitle: job.title, support: resolved.support },
+          { kind, candidateName: name, jobTitle: job.title, support: resolved.support },
           template,
         );
         const sent = await deliverCandidateEmail(cfg, { id: ctx.user.id, name: ctx.user.displayName }, {
           applicationId: app.id,
-          kind: "position_filled",
+          kind,
           candidateEmail: app.email as string,
           subject: draft.subject,
           text: draft.text,
@@ -208,7 +218,7 @@ export async function POST(request: Request, { params }: Ctx) {
     // 1 dòng tóm tắt, kênh hr, không @everyone / không tag. Lỗi chỉ ghi log.
     void discordNotify("hr", {
       allowed_mentions: { parse: [] },
-      content: closeOutSummary({ actor: ctx.user.displayName, job: job.title, mailed: mailedCount, moved: movedCount }),
+      content: closeOutSummary({ actor: ctx.user.displayName, job: job.title, mailed: mailedCount, moved: movedCount, reason }),
     }).catch((e) => console.error("[close-out] Discord lỗi:", e));
   }
   return NextResponse.json({ results });

@@ -6933,3 +6933,10 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Sửa (sếp OK): `geminiErrorMessage(stage, status, body)` (gemini-sse.ts, thuần) — kèm error.status + message của Google, che key AIza…, cắt 200 ký tự; 402/"prepayment credits" → câu "Gemini hết tiền nạp — nạp ở AI Studio". Dùng ở 3 chỗ transcribe.ts (upload start, upload, gỡ băng). Test 8/8, tsc + eslint sạch; impact geminiUpload báo HIGH (1 caller duy nhất, chỉ đổi text lỗi), detect_changes low.
 - Sau deploy: chạy lại Phân tích phiên Tien Dat bằng tài khoản TD Games Assistant.
 - Kết quả: deploy 0a1526d (CI OK 3m35s). Chạy lại Phân tích phiên Tien Dat bằng TD Games Assistant 13:20 → xong 13:23: transcript Gemini 45.7k ký tự, điểm 64, có evaluation. (Lưu ý: .env.local trên Mac dùng CRLF → `source` lỗi; đọc bằng `node --env-file`.)
+
+## 2026-12-23 — /hr: nút "Tạm dừng" tuyển cho job (chưa tuyển được, tạm không tuyển)
+- Sếp hỏi /hr thiếu "dừng tuyển"; duyệt phương án A: job vẫn hiện trên web + vẫn nhận đơn, đơn mới → Lưu hồ sơ + mail riêng `position_paused` "Vị trí tạm dừng tuyển"; freelancer giữ luồng riêng.
+- Code: `jobs.is_paused/paused_at` (loại trừ với is_filled, route PATCH tự tắt cờ kia), `filledIntake` trả thêm position_paused, close-out `reason=filled|paused`, CloseOutDialog dùng chung (bỏ chọn hết → "Tạm dừng, giữ nguyên ứng viên"), nút + nhãn "Tạm dừng" ở tab Jobs, "Tuyển lại" tắt cả 2 cờ, gửi tay được từ hồ sơ, mẫu sửa ở tab Mẫu mail. Chống trùng 24h: position_filled + position_paused chung nhóm.
+- Kiểm: 342/342 test hr, tsc + eslint sạch, build OK, API + UI local (2D VFX Artist bật/tắt rồi trả về như cũ; Graphic Designer chỉ xem hộp thoại). Chưa gửi mail position_paused nào, chưa thử nộp đơn vào job tạm dừng.
+- DB: cột + index đã áp prod. CHƯA PUSH: chờ sếp chạy phần 3 của migration 20261223000000_job_paused (DROP/ADD CHECK kind). Push trước khi chạy → mail tự động không gửi được, mail gửi tay không lưu lịch sử.
+- Next Step: sếp báo đã chạy SQL → kiểm pg_constraint có position_paused → push → smoke prod.

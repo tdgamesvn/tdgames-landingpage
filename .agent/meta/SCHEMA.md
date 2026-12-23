@@ -195,3 +195,7 @@ Mail HR gửi ứng viên từ /hr (Resend, `hr@tdgamestudio.com`). RLS bật, c
 - application_statuses `unreviewed_expired` "Chưa xem – hết hạn" (lost, slate, pos 72, is_system).
 - candidate_emails kind mới `response_expired` (CHECK ở candidate_emails + hr_email_templates), unique index `(application_id) where kind='response_expired'` và `… where kind='position_filled'`.
 - app_settings `hr_auto_expire` ("off" = tắt tự đóng).
+
+## Job tạm dừng tuyển (migration 20261223000000_job_paused)
+- `jobs.is_paused boolean not null default false`, `jobs.paused_at timestamptz` — loại trừ với is_filled.
+- candidate_emails / hr_email_templates kind mới `position_paused` (CHECK), unique index `(application_id) where kind='position_paused'`.

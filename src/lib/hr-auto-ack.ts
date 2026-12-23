@@ -88,20 +88,23 @@ export function freelanceIntake(
   return { status: "freelancer", jobOpen, ackKind: jobOpen ? "freelance_received" : "freelance_not_open" };
 }
 
-/** Mail tự động lúc nộp đơn: mail cảm ơn + "Vị trí đã tuyển đủ" (job is_filled) — chung chống trùng 24 giờ / hộp thư. */
-export const ACK_SEND_KINDS = [...ACK_KINDS, "position_filled"] as const;
+/** Mail tự động lúc nộp đơn: mail cảm ơn + "Vị trí đã tuyển đủ" (is_filled) / "tạm dừng tuyển" (is_paused) — chung chống trùng 24 giờ / hộp thư. */
+export const ACK_SEND_KINDS = [...ACK_KINDS, "position_filled", "position_paused"] as const;
 export type AckSendKind = (typeof ACK_SEND_KINDS)[number];
 
 /**
  * Job đã tuyển đủ (`jobs.is_filled`, sếp chốt 2026-12-04): vẫn nhận đơn để lưu data — đơn fulltime/parttime vào thẳng
  * "Lưu hồ sơ" + mail "Vị trí đã tuyển đủ" thay mail cảm ơn. Freelancer theo luồng freelancer; job chưa đủ → null.
+ * Job tạm dừng (`jobs.is_paused`, 2026-12-23): như trên nhưng mail "Vị trí tạm dừng tuyển".
  */
 export function filledIntake(
-  job: { is_filled?: boolean | null } | null,
+  job: { is_filled?: boolean | null; is_paused?: boolean | null } | null,
   workType: unknown,
-): { status: "talent_pool"; ackKind: "position_filled" } | null {
-  if (!job || job.is_filled !== true || workType === "freelancer") return null;
-  return { status: "talent_pool", ackKind: "position_filled" };
+): { status: "talent_pool"; ackKind: "position_filled" | "position_paused" } | null {
+  if (!job || workType === "freelancer") return null;
+  if (job.is_filled === true) return { status: "talent_pool", ackKind: "position_filled" };
+  if (job.is_paused === true) return { status: "talent_pool", ackKind: "position_paused" };
+  return null;
 }
 
 /** Job nhận freelancer: bật "Nhận freelancer", hoặc bản thân job là loại freelancer. */

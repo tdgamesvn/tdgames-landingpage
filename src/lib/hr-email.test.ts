@@ -219,7 +219,7 @@ test("resolveCc rejection: chỉ hiring@ + người support (không HR khác, kh
 });
 
 test("resolveCc on_hold / position_filled: như rejection — hiring@ + người support, không Leader", () => {
-  for (const kind of ["on_hold", "position_filled"] as const) {
+  for (const kind of ["on_hold", "position_filled", "position_paused"] as const) {
     const r = resolveCc(liveCfg, kind, staff, { assigneeId: "h3", jobLeaderId: "l1", senderEmail: "x@td.com" });
     assert.deepEqual(r.ccPreview, [HIRING, "hr3@td.com"], kind);
   }

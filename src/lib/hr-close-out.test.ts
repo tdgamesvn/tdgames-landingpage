@@ -9,6 +9,7 @@ import {
   closeOutCandidates,
   closeOutMailAction,
   closeOutSkipReason,
+  closeOutReason,
   closeOutSummary,
   parseCloseOutBody,
 } from "./hr-close-out.ts";
@@ -123,6 +124,17 @@ test("closeOutSummary: 1 dòng Discord, không tag", () => {
   const s = closeOutSummary({ actor: "Phương", job: "2D Artist", mailed: 3, moved: 4 });
   assert.equal(s, "📮 Phương báo vị trí đã tuyển đủ — 2D Artist: gửi mail 3 ứng viên, chuyển 4 hồ sơ sang Lưu hồ sơ");
   assert.ok(!s.includes("@"));
+});
+
+test("closeOutSummary tạm dừng + closeOutReason", () => {
+  assert.equal(
+    closeOutSummary({ actor: "Phương", job: "2D Artist", mailed: 3, moved: 4, reason: "paused" }),
+    "⏸️ Phương báo vị trí tạm dừng tuyển — 2D Artist: gửi mail 3 ứng viên, chuyển 4 hồ sơ sang Lưu hồ sơ",
+  );
+  assert.equal(closeOutReason(undefined), "filled");
+  assert.equal(closeOutReason(null), "filled");
+  assert.equal(closeOutReason("paused"), "paused");
+  assert.equal(closeOutReason("khac"), null);
 });
 
 test("closeOutMailAction: không gửi lại mail position_filled đã gửi; không email → báo; tắt mail → không gửi", () => {
