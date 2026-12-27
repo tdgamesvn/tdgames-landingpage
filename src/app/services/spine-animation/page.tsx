@@ -124,7 +124,7 @@ const ML_FACTS = [
 
 // 4 câu khách hỏi trước khi thuê (sếp duyệt 2026-11-24). Chỉ dùng thông tin site đã công bố:
 // FAQ 2D animation (rig theo style/rig khách, báo giá + ngày giao trong 24h, review 3 mốc,
-// múi giờ GMT+7), số liệu 50+/1200+/12+, pipeline Unity/Cocos (About/company profile).
+// múi giờ GMT+7), số liệu 50+/1000+/15+, pipeline Unity/Cocos (About/company profile).
 // Sếp cho số 2026-11-24: hero kit 3–5 ngày; 10–20 nhân vật/tháng tuỳ độ phức tạp, tăng được
 // bằng nhân sự inhouse + mạng freelancer; test free hoặc trả phí tuỳ độ phức tạp + quy mô.
 const QUESTIONS: readonly {
@@ -155,8 +155,8 @@ const QUESTIONS: readonly {
     a: "Start with a test character and judge the work. Depending on its complexity and the size of your project, the test is free or paid. We work in GMT+7, so feedback sent at the end of a US day is actioned before the next morning.",
     stats: [
       ["50+", "projects delivered"],
-      ["1,200+", "assets shipped"],
-      ["12+", "studios came back"],
+      ["1,000+", "assets shipped"],
+      ["15+", "studios served"],
     ],
   },
 ];

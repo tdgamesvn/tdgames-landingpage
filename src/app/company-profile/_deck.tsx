@@ -215,7 +215,7 @@ export default function ProfileDeck() {
           main[data-view="deck"] [data-deck-inner] .max-w-5xl,
           main[data-view="deck"] [data-deck-inner] .max-w-6xl,
           main[data-view="deck"] [data-deck-inner] .max-w-7xl { max-width: none; }
-          main[data-view="deck"] > section h2 { font-size: clamp(1.9rem, 3.4vw, 2.75rem); }
+          main[data-view="deck"] > section h2:not([data-hero-sub]) { font-size: clamp(1.9rem, 3.4vw, 2.75rem); }
           /* Số // 01 // 02 đánh theo bản cuộn, mà deck bỏ bớt vài section nên nó
              nhảy số giữa chừng. Trình chiếu đã có "05/14" ở thanh dưới → ẩn đi. */
           main[data-view="deck"] [data-heading-no] { display: none; }
@@ -231,7 +231,7 @@ export default function ProfileDeck() {
         `}</style>
       ) : null}
 
-      {/* ponytail: ở chế độ Scroll chỉ còn MỘT nút nhỏ mờ ở góc dưới phải — pill
+      {/* ponytail: ở chế độ Scroll chỉ còn MỘT nút nhỏ mờ ở góc dưới TRÁI (góc phải là nút chat) — pill
           2 nút đặt cạnh header trước đây vừa to vừa che nội dung. Vào deck rồi
           thì nút thoát nằm luôn trong thanh điều khiển, không có gì nổi trên nữa. */}
       {!deck ? (
@@ -240,7 +240,7 @@ export default function ProfileDeck() {
           type="button"
           onClick={() => setDeck(true)}
           title="Xem dạng trình chiếu"
-          className="group fixed right-5 bottom-5 z-[60] flex items-center gap-2 rounded-full border border-white/10 bg-black/50 py-2 pr-3.5 pl-3 text-white/45 opacity-70 shadow-[0_8px_28px_rgba(0,0,0,0.5)] backdrop-blur-md transition-all duration-300 hover:border-[#ff8c3a]/50 hover:text-white hover:opacity-100"
+          className="group fixed left-5 bottom-5 z-[60] flex items-center gap-2 rounded-full border border-white/10 bg-black/50 py-2 pr-3.5 pl-3 text-white/45 opacity-70 shadow-[0_8px_28px_rgba(0,0,0,0.5)] backdrop-blur-md transition-all duration-300 hover:border-[#ff8c3a]/50 hover:text-white hover:opacity-100"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden>
             <path

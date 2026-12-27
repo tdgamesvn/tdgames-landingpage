@@ -14,15 +14,33 @@ import {
 import siteContent from "@/content/site.json";
 import { resolveSlots } from "@/lib/page-slots";
 import { projectCovers } from "@/lib/project-covers";
+import { ogImages } from "@/lib/seo";
 import { Changa_One } from "next/font/google";
 
 // Cùng font title với hero trang chủ.
 const changaOne = Changa_One({ weight: "400", subsets: ["latin"] });
 
+const META_DESCRIPTION =
+  "TD Games Studio — Vietnam-based 2D Art, Animation & VFX outsourcing studio. 50+ projects delivered engine-ready for Unity, Cocos and Spine pipelines.";
+
 export const metadata: Metadata = {
   title: "Company Profile",
-  description:
-    "TD Games Studio — Vietnam-based 2D Art, Animation & VFX outsourcing studio. 50+ projects delivered engine-ready for Unity, Cocos and Spine pipelines.",
+  description: META_DESCRIPTION,
+  alternates: { canonical: "/company-profile" },
+  openGraph: {
+    title: "Company Profile — TD Games Studio",
+    description: META_DESCRIPTION,
+    url: "https://tdgamestudio.com/company-profile",
+    siteName: "TD Games",
+    type: "website",
+    images: ogImages(),
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Company Profile — TD Games Studio",
+    description: META_DESCRIPTION,
+    images: ogImages().map((i) => i.url),
+  },
 };
 
 /* ============================================================================
@@ -68,19 +86,13 @@ const CARD =
 const BRAND_LOGO = "https://cdn.tdgamestudio.com/landing/logoCompany/logo_td2.png";
 
 const CDN = "https://cdn.tdgamestudio.com/landing";
-const IMG = {
-  summoner: `${CDN}/images/summonerDetail.png`,
-  kayn: encodeURI(`${CDN}/images/Screenshot 2026-05-13 232709.png`),
-};
 
-// Video nền hero — sếp chỉ định riêng cho trang này (2026-08-05), không ăn theo
-// site.json nữa. Đổi video = sửa dòng này.
-const HERO_VIDEO =
-  "https://cdn.tdgamestudio.com/projects/2026/05/eb574720-923c-4ad0-abe3-c45320b9359a-final_loop_7s.mp4";
-
-// Nền section Conclusion cuối trang (trước là ảnh tĩnh IMG.kayn).
-const CONTACT_VIDEO =
-  "https://cdn.tdgamestudio.com/projects/2026/08/957962de-4cc5-4931-bef0-cecf29a0482d-mid_autumn-.mp4";
+// Video nền: CHỈ dùng dự án TD Games làm. 2026-12-27 đã thay 2 video cũ — Kayn (fan art)
+// và Mid Autumn Summoner Era (việc founder làm ở Zitga, có logo game trong khung hình).
+const HERO_VIDEO = `${CDN}/video/hero-v2/horse-race.mp4`;
+const HERO_POSTER = `${CDN}/video/posters/horse-race.jpg`;
+const CONTACT_VIDEO = HERO_VIDEO; // Yomi 2 chỉ có bản 960×540, phóng nền bị mờ
+const CONTACT_POSTER = HERO_POSTER;
 
 const STATS = [
   { value: "2022", label: "Founded" },
@@ -206,10 +218,30 @@ const GAME_TIMELINE = [
 const GAME_TEAM = [
   ["Core team", "3 people per title — one game designer, one Unity developer, one artist — small enough to move fast, senior enough to own the whole build."],
   ["Animation & VFX", "Pulled in on demand from our existing outsourcing team, so a title scales up without hiring or waiting on a new vendor."],
-  ["Timeline", "~2 weeks to a playable core loop; ~1 month from kickoff to release for a full-scope puzzle title."],
-  ["Budget", "From $5,000–10,000+ per title depending on scope, mechanics and content volume."],
+  ["Budget", "From $5,000 per title, depending on scope, mechanics and content volume."],
   ["Engagement", "Open to any structure: work-for-hire, co-development, revenue share or publishing deals — tell us how you prefer to work."],
-  ["Status", "Shake It! Water Sort Puzzle is live on Google Play; Tidy Mart Sort Puzzle is in production. Both built in-house end to end."],
+];
+
+// Ảnh gameplay thật, cùng nguồn với /services/full-game-production.
+const GAMES = [
+  {
+    title: "Shake It! Water Sort Puzzle",
+    status: "Live on Google Play",
+    href: "https://play.google.com/store/apps/details?id=com.td.capybara.watersort",
+    shots: ["01", "02", "03", "04"].map(
+      (n) => `${CDN}/games/shake-it-water-sort/scene-${n}.webp`,
+    ),
+  },
+  {
+    title: "Tidy Mart Sort Puzzle",
+    status: "In production",
+    shots: [
+      "0967efbd-c092-499e-a6b4-ba1235c22db7-tidy-mart-scene-01",
+      "e1244efe-5b65-4adb-8391-ab5b54a89547-tidy-mart-scene-02",
+      "d3da6cc4-038f-406c-b982-f8254d7e8862-tidy-mart-scene-03",
+      "4a866e1a-37e3-4b7a-b9b6-d0fcdea1c81f-tidy-mart-scene-04",
+    ].map((n) => `https://cdn.tdgamestudio.com/projects/2026/09/${n}.webp`),
+  },
 ];
 
 // Key people — PDF trang 16–17. Ảnh chân dung lấy từ team_members (đúng ảnh đang
@@ -239,7 +271,7 @@ const KEY_PEOPLE = [
       "https://cdn.tdgamestudio.com/projects/2026/05/f104ee79-426e-4b86-a39f-e3dec45deaaa-chatgpt-image-22_35_12-25-thg-5--2026.png",
     bullets: [
       "10+ years as Artist, Animator and Animation Lead",
-      "Worked at Gemmob Studio, Zitga Studio and Sky Mavis",
+      "Experience at Gemmob Studio, Zitga Studio and Sky Mavis",
       "1st prize, Animation Contest by Sky Mavis",
       "Coaches animation skills across the company",
       "Led the animation team on “Summoners Arena”",
@@ -314,29 +346,36 @@ const PROCESS = [
   },
 ];
 
-const QA = [
-  ["Style lock before volume", "One reference asset approved by you before the batch starts."],
-  ["Two-stage internal review", "Artist self-check, then Art Director sign-off against your guide."],
-  ["Technical check", "Bone naming, atlas packing, pivot points and file structure verified per your spec."],
-  ["Revision policy", "Three rounds included per asset; further rounds quoted upfront, never silently billed."],
-  ["Source files always included", "Layered PSD and Spine project files ship with every delivery."],
-  ["Lifetime warranty", "Defects traceable to our work are fixed free of charge, with no time limit."],
-];
-
-const SECURITY = [
-  ["NDA first", "We sign your NDA before receiving any material. Ours is available if you prefer."],
-  ["Full IP transfer", "All rights to delivered work transfer to you on final payment, in writing."],
-  ["Access control", "Per-project drives; artists see only the project they are assigned to."],
-  ["No public posting", "Nothing appears in our portfolio without your written approval, indefinitely."],
-];
-
-const COMMS = [
-  ["Channels", "Slack, Discord, Email — we join your workspace"],
-  ["Project tracking", "ClickUp — shared board, or your tool if you prefer"],
-  ["File delivery", "Google Drive, Dropbox, or direct to your repo"],
-  ["Overlap hours", "GMT+7 — 4–6h overlap with EU, full overlap with APAC"],
-  ["Reporting", "Weekly progress summary with WIP previews"],
-  ["Response time", "Within 12 working hours, same-day on active sprints"],
+// 2026-12-27: gộp 3 section QA / Security / Communication (16 card) thành 3 cột.
+// Ý đã có ở Process, Tools hoặc FAQ thì bỏ khỏi đây.
+const STANDARDS = [
+  {
+    title: "Quality",
+    rows: [
+      ["Two-stage review", "Artist self-check, then Art Director sign-off against your guide."],
+      ["Technical check", "Bone naming, atlas packing, pivots and file structure verified per your spec."],
+      ["Revisions", "Three rounds included per asset; further rounds quoted upfront."],
+      ["Lifetime warranty", "Defects traceable to our work are fixed free of charge, with no time limit."],
+    ],
+  },
+  {
+    title: "Security & IP",
+    rows: [
+      ["NDA first", "We sign your NDA before receiving any material. Ours is available if you prefer."],
+      ["Full IP transfer", "All rights to delivered work transfer to you on final payment, in writing."],
+      ["Access control", "Per-project drives; artists see only the project they are assigned to."],
+      ["No public posting", "Nothing appears in our portfolio without your written approval."],
+    ],
+  },
+  {
+    title: "Communication",
+    rows: [
+      ["Channels", "Slack, Discord or email — we join your workspace."],
+      ["Tracking", "Shared ClickUp board or your own tool, plus a weekly summary with WIP previews."],
+      ["Overlap hours", "GMT+7 — 4–6h overlap with EU, full overlap with APAC."],
+      ["Response time", "Within 12 working hours, same-day on active sprints."],
+    ],
+  },
 ];
 
 const STACK = [
@@ -360,11 +399,13 @@ const WORK = [
   { slug: "battle-of-the-gods-mytheria", title: "Battle of the Gods — Mytheria", tag: "Login screen", image: "https://cdn.tdgamestudio.com/landing/behance/9bfe7e73a64fc7d4.png" },
   { slug: "boss-animation", title: "Boss Animation — The Twins", tag: "Character animation", image: "https://cdn.tdgamestudio.com/landing/behance/379f981b88c6a84f.png" },
   { slug: "stickman-legend", title: "Stickman Legend — Monsters", tag: "Spine 2D", image: "https://cdn.tdgamestudio.com/projects/2026/10/24e20e4a-efd0-4a56-bb6b-3ba79d1dd322-portfolio-cover-stickman-legend.webp" },
-  { slug: "kayn-snow-moon", title: "Kayn Snow Moon — Login Screen", tag: "Login screen · Fan art", image: "https://cdn.tdgamestudio.com/landing/images/Screenshot 2026-05-13 232709.png" },
+  { slug: "chibi-heroes-pets", title: "Chibi Heroes & Pets", tag: "Spine 2D", image: `${CDN}/portfolio/chibi-heroes-pets/hero_31_idle.jpg` },
 ];
 
 // CLIENTS: logo thật đọc từ page_slots (home/client-logos) — cùng nguồn với marquee
 // "TRUST OUR CLIENTS" ở trang chủ, sếp thêm/bớt trong /admin là trang này ăn theo.
+// 2026-12-27: tắt is_active Gemmob (id 51) + Sky Mavis (id 54) — nơi founder làm việc, không phải
+// khách. Zitga giữ: đã đặt hàng TD Games sau khi founder nghỉ.
 
 const ENGAGEMENT = [
   {
@@ -443,7 +484,7 @@ function Heading({
         {no ? (
           <span
             data-heading-no
-            className="text-sm font-black italic tracking-tighter text-[#ffb04a] drop-shadow-[0_0_12px_rgba(255,176,74,0.35)]"
+            className="shrink-0 whitespace-nowrap text-sm font-black italic tracking-tighter text-[#ffb04a] drop-shadow-[0_0_12px_rgba(255,176,74,0.35)]"
           >
             {`// ${no}`}
           </span>
@@ -491,9 +532,15 @@ function Divider({ items }: { items: string[] }) {
 /** Lưới card nhãn/giá trị — dùng cho company facts, capacity, QA, rates, security,
  *  comms. Bản cũ là bảng <dl> 2 cột: nhãn trái hẹp, giá trị nhảy sang giữa trang
  *  → nhìn lệch và thừa khoảng trắng bên phải. */
-function Facts({ rows }: { rows: (readonly [string, string])[] | string[][] }) {
+function Facts({
+  rows,
+  cols = "sm:grid-cols-2",
+}: {
+  rows: (readonly [string, string])[] | string[][];
+  cols?: string;
+}) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className={`grid gap-3 ${cols}`}>
       {rows.map(([k, v]) => (
         <div key={k} className={`${CARD} p-5`}>
           <div className="mb-2.5 flex items-center gap-2.5">
@@ -546,7 +593,7 @@ export default async function CompanyProfilePage() {
           <video
             className="absolute inset-0 h-full w-full object-cover"
             src={HERO_VIDEO}
-            poster={IMG.summoner}
+            poster={HERO_POSTER}
             autoPlay
             muted
             loop
@@ -561,6 +608,8 @@ export default async function CompanyProfilePage() {
                 "linear-gradient(100deg, rgba(10,10,10,0.92) 0%, rgba(10,10,10,0.72) 30%, rgba(10,10,10,0.42) 58%, rgba(10,10,10,0.2) 80%)",
             }}
           />
+          {/* Mobile: chữ phủ gần hết bề ngang nên vignette chéo không đủ tối. */}
+          <div className="pointer-events-none absolute inset-0 bg-black/45 md:hidden" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#0a0a0a] to-transparent" />
           <ProfileHeader />
           <Wrap className="relative w-full pb-16 pt-28 md:pb-20 md:pt-40">
@@ -580,6 +629,7 @@ export default async function CompanyProfilePage() {
             <div className="mt-6 flex flex-col items-start gap-3 md:flex-row md:items-center md:gap-4">
               <div className="h-[2px] w-12 shrink-0" style={{ background: A }} />
               <h2
+                data-hero-sub
                 className="text-[13px] font-bold uppercase leading-[1.5] tracking-[0.12em] md:text-[16px] md:leading-normal md:tracking-[0.16em]"
                 style={{ color: A }}
               >
@@ -608,6 +658,33 @@ export default async function CompanyProfilePage() {
           </Wrap>
         </section>
 
+        {/* Clients */}
+        <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
+          <Wrap>
+            <Heading
+              no="01"
+              eyebrow="Clients" title="Studios we've worked with" />
+            <Reveal>
+              <div className="flex flex-wrap justify-center gap-3">
+                {clientLogos.map((logo) => (
+                  <div
+                    key={logo.id}
+                    className={`${CARD} flex h-24 w-[calc((100%-12px)/2)] items-center justify-center px-5 sm:w-[calc((100%-24px)/3)] lg:w-[calc((100%-48px)/5)]`}
+                  >
+                    <ClientLogo
+                      src={logo.url}
+                      alt={logo.display_name ?? ""}
+                      base={48}
+                      maxH={60}
+                      className="opacity-80"
+                    />
+                  </div>
+                ))}
+              </div>
+            </Reveal>
+          </Wrap>
+        </section>
+
         {/* Who we are — 2026-09-09 gộp 3 section (Stats + Who we are + Vision/mission)
             thành 1 slide theo yêu cầu sếp. Đã cắt: bảng COMPANY 10 dòng pháp lý
             (địa chỉ/email/hotline/web đã có ở slide Conclusion, MST dời xuống đó)
@@ -615,7 +692,7 @@ export default async function CompanyProfilePage() {
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="01"
+              no="02"
               eyebrow="Who we are" title="A boutique game art studio in Hanoi" />
             <Reveal className="grid gap-8 text-lg leading-relaxed text-white/75 md:grid-cols-2">
                 <p>
@@ -659,7 +736,7 @@ export default async function CompanyProfilePage() {
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(900px_440px_at_12%_0%,rgba(255,140,58,0.10),transparent_62%),linear-gradient(165deg,#14151f_0%,#0e0f14_45%,#0a0a10_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="02"
+              no="03"
               eyebrow="What we offer"
               title="Four services, one pipeline"
               lead="Take one, or take the whole chain from concept to a production-ready build."
@@ -679,7 +756,7 @@ export default async function CompanyProfilePage() {
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="03"
+              no="04"
               eyebrow="Full game production"
               title="A puzzle title in about a month"
               lead="What a publisher gets: a playable core loop in two weeks, a release build in roughly four, run by a three-person core team backed by our art studio."
@@ -699,12 +776,51 @@ export default async function CompanyProfilePage() {
               ))}
             </div>
           </Wrap>
-          <Wrap className="pt-16">
+          <Wrap className="pt-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              {GAMES.map((g, i) => (
+                <Reveal key={g.title} delay={i * 0.06} className={`${CARD} p-5`}>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <h3 className="text-lg font-bold text-white">{g.title}</h3>
+                    {g.href ? (
+                      <a
+                        href={g.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-4 transition hover:opacity-80"
+                        style={{ color: A }}
+                      >
+                        {g.status} ↗
+                      </a>
+                    ) : (
+                      <span className="inline-flex min-h-11 items-center text-sm text-white/60">
+                        {g.status}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {g.shots.map((src, n) => (
+                      <div key={src} className="relative aspect-[9/16] overflow-hidden md:aspect-[3/4] rounded-lg bg-black/40">
+                        <Image
+                          src={src}
+                          alt={`${g.title} gameplay ${n + 1}`}
+                          fill
+                          sizes="(max-width: 768px) 22vw, 140px"
+                          className="object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </Wrap>
+          <Wrap className="pt-10">
             <Reveal>
               <p className="mb-3 text-xs uppercase tracking-[0.25em] text-white/55">
                 Team, budget & engagement
               </p>
-              <Facts rows={GAME_TEAM} />
+              <Facts rows={GAME_TEAM} cols="sm:grid-cols-2 lg:grid-cols-4" />
             </Reveal>
           </Wrap>
         </section>
@@ -713,11 +829,11 @@ export default async function CompanyProfilePage() {
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(900px_440px_at_12%_0%,rgba(255,140,58,0.10),transparent_62%),linear-gradient(165deg,#14151f_0%,#0e0f14_45%,#0a0a10_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="04"
+              no="05"
               eyebrow="Selected work" title="Shipped, not mocked up" />
           </Wrap>
           <Wrap>
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
               {WORK.map((w) => (
                 <Link
                   key={w.slug}
@@ -729,12 +845,12 @@ export default async function CompanyProfilePage() {
                       src={coverBySlug[w.slug] ?? w.image}
                       alt={w.title}
                       fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      sizes="(max-width: 1024px) 50vw, 25vw"
                       className="object-cover transition-transform duration-700 group-hover:scale-110"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
                   </div>
-                  <div className="p-4">
+                  <div className="p-3 sm:p-4">
                     <span
                       className="mb-2 inline-block rounded-full px-3 py-1 text-[11px] font-semibold uppercase md:text-[10px] tracking-wider"
                       style={{ background: `${A}33`, color: A }}
@@ -759,7 +875,7 @@ export default async function CompanyProfilePage() {
         </section>
 
         {/* Case study spotlight */}
-        <section data-deck-skip className="relative overflow-hidden bg-[radial-gradient(900px_480px_at_88%_20%,rgba(255,140,58,0.16),transparent_62%),linear-gradient(160deg,#16131c_0%,#0e0d12_55%,#0a0a0a_100%)] py-14 md:py-24">
+        <section className="relative overflow-hidden bg-[radial-gradient(900px_480px_at_88%_20%,rgba(255,140,58,0.16),transparent_62%),linear-gradient(160deg,#16131c_0%,#0e0d12_55%,#0a0a0a_100%)] py-14 md:py-24">
           {/* Dự án NDA → không ảnh nền dự án, chỉ gradient. */}
           <Wrap className="relative">
             <Reveal className="max-w-2xl">
@@ -797,7 +913,7 @@ export default async function CompanyProfilePage() {
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="05"
+              no="06"
               eyebrow="Key people" title="Who leads the work" />
             <div className="grid gap-4 md:grid-cols-2">
               {KEY_PEOPLE.map((p, i) => (
@@ -836,7 +952,7 @@ export default async function CompanyProfilePage() {
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="06"
+              no="07"
               eyebrow="Our team"
               title="The people behind the work"
               lead="A full-time core in Hanoi, extended by a vetted freelance bench when a project needs to scale."
@@ -879,7 +995,7 @@ export default async function CompanyProfilePage() {
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(900px_440px_at_12%_0%,rgba(255,140,58,0.10),transparent_62%),linear-gradient(165deg,#14151f_0%,#0e0f14_45%,#0a0a10_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="07"
+              no="08"
               eyebrow="Why choose us" title="What you actually get" />
             <div className="grid gap-4 md:grid-cols-2">
               {WHY.map((w, i) => (
@@ -928,10 +1044,10 @@ export default async function CompanyProfilePage() {
         </section>
 
         {/* Process */}
-        <section data-deck-skip className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
+        <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="08"
+              no="09"
               eyebrow="How we work" title="From brief to handoff" />
             {/* Sơ đồ ngang: đường ray + 4 mốc, thẳng cột với card bên dưới.
                 Ẩn dưới lg vì 1–2 cột thì mũi tên ngang thành vô nghĩa. */}
@@ -984,7 +1100,7 @@ export default async function CompanyProfilePage() {
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(900px_440px_at_12%_0%,rgba(255,140,58,0.10),transparent_62%),linear-gradient(165deg,#14151f_0%,#0e0f14_45%,#0a0a10_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="09"
+              no="10"
               eyebrow="Engagement" title="Three ways to work with us" />
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {ENGAGEMENT.map((e, i) => (
@@ -1006,47 +1122,33 @@ export default async function CompanyProfilePage() {
           </Wrap>
         </section>
 
-        {/* Quality assurance */}
+        {/* Quality + security + communication */}
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
-          <Wrap>
-            <Heading
-              no="10"
-              eyebrow="Quality assurance"
-              title="How we keep it consistent"
-              lead="The controls that keep batch fifty looking like batch one."
-            />
-            <MobileFold label="The controls">
-              <Reveal>
-                <Facts rows={QA} />
-              </Reveal>
-            </MobileFold>
-          </Wrap>
-        </section>
-
-        {/* Security & IP */}
-        <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(900px_440px_at_12%_0%,rgba(255,140,58,0.10),transparent_62%),linear-gradient(165deg,#14151f_0%,#0e0f14_45%,#0a0a10_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
               no="11"
-              eyebrow="Security & IP" title="Your work stays yours" />
-            <MobileFold label="What we commit to">
-              <Reveal>
-                <Facts rows={SECURITY} />
-              </Reveal>
-            </MobileFold>
-          </Wrap>
-        </section>
-
-        {/* Communication */}
-        <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
-          <Wrap>
-            <Heading
-              no="12"
-              eyebrow="Working together" title="How we stay in sync" />
-            <MobileFold label="How it works">
-              <Reveal>
-                <Facts rows={COMMS} />
-              </Reveal>
+              eyebrow="Our standards"
+              title="What you can hold us to"
+              lead="The controls that keep batch fifty looking like batch one, and your work yours."
+            />
+            <MobileFold label="See our standards">
+              <div className="grid gap-4 lg:grid-cols-3">
+                {STANDARDS.map((g, i) => (
+                  <Reveal key={g.title} delay={i * 0.06} className={`${CARD} p-7`}>
+                    <h3 className="text-xl font-bold text-white">{g.title}</h3>
+                    <dl className="mt-6 space-y-5">
+                      {g.rows.map(([k, v]) => (
+                        <div key={k}>
+                          <dt className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#ffcc8e]/80">
+                            {k}
+                          </dt>
+                          <dd className="mt-1.5 text-[15px] leading-relaxed text-white/75">{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </Reveal>
+                ))}
+              </div>
             </MobileFold>
           </Wrap>
         </section>
@@ -1055,7 +1157,7 @@ export default async function CompanyProfilePage() {
         <section data-deck-skip className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(900px_440px_at_12%_0%,rgba(255,140,58,0.10),transparent_62%),linear-gradient(165deg,#14151f_0%,#0e0f14_45%,#0a0a10_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="13"
+              no="12"
               eyebrow="Tools & deliverables" title="What lands in your repo" />
             <MobileFold label="See the stack">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1084,38 +1186,11 @@ export default async function CompanyProfilePage() {
           </Wrap>
         </section>
 
-        {/* Clients */}
-        <section data-deck-skip className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(820px_420px_at_88%_100%,rgba(255,140,58,0.07),transparent_60%),linear-gradient(180deg,#0b0c12_0%,#09090d_100%)] py-14 md:py-24">
-          <Wrap>
-            <Heading
-              no="14"
-              eyebrow="Clients" title="Studios we've worked with" />
-            <Reveal>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                {clientLogos.map((logo) => (
-                  <div
-                    key={logo.id}
-                    className={`${CARD} flex h-24 items-center justify-center px-5`}
-                  >
-                    <ClientLogo
-                      src={logo.url}
-                      alt={logo.display_name ?? ""}
-                      base={48}
-                      maxH={60}
-                      className="opacity-80"
-                    />
-                  </div>
-                ))}
-              </div>
-            </Reveal>
-          </Wrap>
-        </section>
-
         {/* FAQ */}
         <section className="relative overflow-hidden border-t border-white/[0.07] bg-[radial-gradient(900px_440px_at_12%_0%,rgba(255,140,58,0.10),transparent_62%),linear-gradient(165deg,#14151f_0%,#0e0f14_45%,#0a0a10_100%)] py-14 md:py-24">
           <Wrap>
             <Heading
-              no="15"
+              no="13"
               eyebrow="FAQ" title="Before you ask" />
             <MobileFold label="Read the answers">
               <div className="grid gap-4 md:grid-cols-2">
@@ -1137,7 +1212,7 @@ export default async function CompanyProfilePage() {
           <video
             className="absolute inset-0 h-full w-full object-cover"
             src={CONTACT_VIDEO}
-            poster={IMG.kayn}
+            poster={CONTACT_POSTER}
             autoPlay
             muted
             loop
@@ -1149,9 +1224,9 @@ export default async function CompanyProfilePage() {
           <Wrap className="relative w-full py-14 md:py-24">
             <Reveal>
               <h2 className="max-w-3xl text-[clamp(2.5rem,7vw,5.5rem)] font-black uppercase leading-[0.92] tracking-tight text-white">
-                Conclusion
+                Let&apos;s build your next game
               </h2>
-              {/* Nguyên văn trang kết PDF. */}
+              {/* Theo trang kết PDF, bỏ câu "Ready to bring…" vì trùng ý tiêu đề mới. */}
               <div className="mt-8 max-w-3xl space-y-5 text-lg italic leading-relaxed text-white/70">
                 <p>
                   As the game industry continues to evolve at an unprecedented pace, choosing the
@@ -1164,9 +1239,6 @@ export default async function CompanyProfilePage() {
                   Production services. More than just an outsourcing studio, we strive to become a
                   trusted extension of your team — working with transparency, flexibility, and a
                   shared commitment to creating outstanding gaming experiences.
-                </p>
-                <p className="font-semibold not-italic" style={{ color: A }}>
-                  Ready to bring your next game to life?
                 </p>
                 <p>
                   Let TD Games help you accelerate production, optimize resources, and transform your
@@ -1187,11 +1259,19 @@ export default async function CompanyProfilePage() {
                 </div>
                 <div>
                   <dt className="text-[11px] uppercase tracking-[0.25em] text-white/55">Email</dt>
-                  <dd className="mt-3 text-white/75">info@tdgamestudio.com</dd>
+                  <dd className="mt-3 text-white/75">
+                    <a href="mailto:info@tdgamestudio.com" className="underline-offset-4 hover:underline">
+                      info@tdgamestudio.com
+                    </a>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[11px] uppercase tracking-[0.25em] text-white/55">Hotline</dt>
-                  <dd className="mt-3 text-white/75">(+84) 36 260 8491</dd>
+                  <dd className="mt-3 text-white/75">
+                    <a href="tel:+84362608491" className="underline-offset-4 hover:underline">
+                      (+84) 36 260 8491
+                    </a>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[11px] uppercase tracking-[0.25em] text-white/55">Web</dt>

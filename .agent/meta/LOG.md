@@ -6941,3 +6941,11 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - DB: cột + index đã áp prod. CHƯA PUSH: chờ sếp chạy phần 3 của migration 20261223000000_job_paused (DROP/ADD CHECK kind). Push trước khi chạy → mail tự động không gửi được, mail gửi tay không lưu lịch sử.
 - Next Step: sếp báo đã chạy SQL → kiểm pg_constraint có position_paused → push → smoke prod.
 - (tiếp) Sếp đã chạy SQL (kiểm pg_constraint 2 bảng có position_paused) → ĐÃ DEPLOY c796f4c (CI OK). Smoke prod: xem trước mail tạm dừng, bật/tắt cờ trên 2D VFX Artist (job nháp), trang careers/hr. Chưa có mail position_paused thật / đơn thật vào job tạm dừng — theo dõi lần đầu.
+
+## 2026-12-27 — /company-profile: rà soát + sửa (sếp duyệt, deploy 27/12)
+- Sếp hỏi profile tốt chưa → duyệt làm hết danh sách đề xuất. Sếp xác nhận: Sky Mavis = nơi đang làm, Gemmob = nơi từng làm, Zitga = từng làm + sau đó đã đặt hàng TD Games.
+- Sửa page.tsx: video nền (Kayn fan art, Mid Autumn Summoner Era) → horse-race; thẻ Kayn → Chibi Heroes & Pets; logo khách lên mục 01, bỏ Sky Mavis + Gemmob; mục game thêm ảnh + link Google Play, giá "From $5,000"; gộp QA/Security/Communication → "Our standards"; kết "Let's build your next game"; email/hotline bấm được; canonical + OG riêng; mobile lưới dự án 2 cột. Bio: "Worked at" → "Experience at". Slides: hiện lại Clients, case study, Process; nút Slides sang trái.
+- Số liệu toàn site về 50+ / 15+ / 1000+ (home-page-lower, service-faq-presets, spine-animation); "studios came back" → "studios served".
+- Kiểm: tsc + eslint sạch, local desktop/mobile/15 slide, không ảnh hỏng/tràn ngang. Build production OK.
+- Sếp OK gỡ logo ở trang chủ: DB page_slots id 51 (Gemmob) + 54 (Sky Mavis) is_active=false, bật lại ở /admin → Page Slots.
+- Còn hỏi sếp: FALLBACK_CLIENT_LOGOS (home-page-lower.tsx: ReelPlay, SKgames, Beast League, Foxium, Lucksome) nằm trong HTML trang chủ trước khi logo thật tải — có phải khách thật không.
