@@ -412,13 +412,22 @@ function useSpineCharacters() {
   return characters;
 }
 
-/** Logo client mặc định — dùng khi slot `client-logos` chưa có item nào trong DB */
+/** Logo khách THẬT, bản chụp slot `client-logos` ngày 2026-12-27. Nằm trong HTML trước khi
+ *  fetch xong (Google đọc được) nên không để logo mẫu; gỡ khách ở /admin thì gỡ cả ở đây. */
 const FALLBACK_CLIENT_LOGOS = [
-  "https://cdn.tdgamestudio.com/landing/logoCompany/Frame-26-min-300x141.png",
-  "https://cdn.tdgamestudio.com/landing/logoCompany/Frame-27-min-300x141.png",
-  "https://cdn.tdgamestudio.com/landing/logoCompany/Frame-28-min-300x141.png",
-  "https://cdn.tdgamestudio.com/landing/logoCompany/Frame-29-min-300x141.png",
-  "https://cdn.tdgamestudio.com/landing/logoCompany/Frame-30-min-300x141.png",
+  "https://cdn.tdgamestudio.com/projects/2026/07/a092d87c-e55b-4ba4-88f9-c74de79c7ad6-logo_client_03.png",
+  "https://cdn.tdgamestudio.com/projects/2026/08/6555b482-71a1-484b-a4e4-505ba4ea69ca-logo_client_12.png",
+  "https://cdn.tdgamestudio.com/projects/2026/08/5f94587d-4590-467a-9700-3f08a9beb4cd-logo_client_14.png",
+  "https://cdn.tdgamestudio.com/projects/2026/07/dff826ea-3867-4bdd-aff0-8667fe8106b1-logo_client_08.png",
+  "https://cdn.tdgamestudio.com/projects/2026/08/05ac2815-9c07-49f2-a5bf-a3cc79af77ed-logo_client_04.png",
+  "https://cdn.tdgamestudio.com/projects/2026/07/df37b727-7e30-49c3-946c-066243ad03a1-logo_client_05.png",
+  "https://cdn.tdgamestudio.com/projects/2026/08/893806d2-a054-44da-976d-f027ee664386-logo_client_06.png",
+  "https://cdn.tdgamestudio.com/projects/2026/07/8fae4996-c76f-483f-b14d-702292f783da-logo_client_07.png",
+  "https://cdn.tdgamestudio.com/projects/2026/07/b0439239-61c1-4b11-b4d3-cea92bb06b69-logo_client_09.png",
+  "https://cdn.tdgamestudio.com/projects/2026/08/3e5de36e-752c-4630-b3d8-8871a8ab1704-logo_client_11.png",
+  "https://cdn.tdgamestudio.com/projects/2026/07/f7a0faee-0b1a-4b44-b7cf-826c65dc3f67-logo_client_13.png",
+  "https://cdn.tdgamestudio.com/projects/2026/08/f5631873-9ba4-41e3-9916-473a742fb154-logo_client_15.png",
+  "https://cdn.tdgamestudio.com/projects/2026/08/d1c495a6-7aad-4c8e-9e25-ff5841aad14b-logo_client_02.png",
 ];
 
 /**

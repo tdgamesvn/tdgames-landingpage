@@ -6948,4 +6948,4 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Số liệu toàn site về 50+ / 15+ / 1000+ (home-page-lower, service-faq-presets, spine-animation); "studios came back" → "studios served".
 - Kiểm: tsc + eslint sạch, local desktop/mobile/15 slide, không ảnh hỏng/tràn ngang. Build production OK.
 - Sếp OK gỡ logo ở trang chủ: DB page_slots id 51 (Gemmob) + 54 (Sky Mavis) is_active=false, bật lại ở /admin → Page Slots.
-- Còn hỏi sếp: FALLBACK_CLIENT_LOGOS (home-page-lower.tsx: ReelPlay, SKgames, Beast League, Foxium, Lucksome) nằm trong HTML trang chủ trước khi logo thật tải — có phải khách thật không.
+- Sếp xác nhận 5 logo dự phòng trang chủ (ReelPlay, SKgames, Beast League, Foxium, Lucksome) KHÔNG phải khách → FALLBACK_CLIENT_LOGOS thay bằng 13 logo khách thật (cùng slot client-logos).
