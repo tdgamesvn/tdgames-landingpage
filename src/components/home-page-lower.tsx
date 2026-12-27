@@ -412,8 +412,8 @@ function useSpineCharacters() {
   return characters;
 }
 
-/** Logo khách THẬT, bản chụp slot `client-logos` ngày 2026-12-27. Nằm trong HTML trước khi
- *  fetch xong (Google đọc được) nên không để logo mẫu; gỡ khách ở /admin thì gỡ cả ở đây. */
+/** Logo khách THẬT, bản chụp slot `client-logos` ngày 2026-12-27. Hiện trong lúc chờ
+ *  fetch hoặc khi API lỗi nên không để logo mẫu; gỡ khách ở /admin thì gỡ cả ở đây. */
 const FALLBACK_CLIENT_LOGOS = [
   "https://cdn.tdgamestudio.com/projects/2026/07/a092d87c-e55b-4ba4-88f9-c74de79c7ad6-logo_client_03.png",
   "https://cdn.tdgamestudio.com/projects/2026/08/6555b482-71a1-484b-a4e4-505ba4ea69ca-logo_client_12.png",

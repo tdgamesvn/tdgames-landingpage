@@ -6949,3 +6949,4 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Kiểm: tsc + eslint sạch, local desktop/mobile/15 slide, không ảnh hỏng/tràn ngang. Build production OK.
 - Sếp OK gỡ logo ở trang chủ: DB page_slots id 51 (Gemmob) + 54 (Sky Mavis) is_active=false, bật lại ở /admin → Page Slots.
 - Sếp xác nhận 5 logo dự phòng trang chủ (ReelPlay, SKgames, Beast League, Foxium, Lucksome) KHÔNG phải khách → FALLBACK_CLIENT_LOGOS thay bằng 13 logo khách thật (cùng slot client-logos).
+- ĐÃ DEPLOY ac1ba56 (CI OK). Prod: trang chủ bình thường và khi chặn API slot đều chỉ có 13 logo khách thật.
