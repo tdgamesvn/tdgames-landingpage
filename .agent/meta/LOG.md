@@ -6955,4 +6955,4 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Sếp gửi ảnh mail nghỉ phép (Platform) yêu cầu header mỏng 30-40%; chọn làm cả hai, phần Platform sếp đã tự sửa.
 - Cắt khoảng đen của v2: 1200×272 → 1200×176 (hiển thị 600×88), logo giữ cỡ. File mới `cdn…/landing/logoCompany/mail-header-dark-v3.png` (đã upload; v2 giữ nguyên cho mail đã gửi). `HEADER_URL` trong src/lib/hr-email.ts + 2 test.
 - Kiểm: 342/342 test hr, tsc + eslint sạch, render 700px/500px OK. Chưa gửi mail thật.
-- CHƯA COMMIT/PUSH. Next Step: sếp duyệt ảnh xem trước → commit + push → smoke prod.
+- Sếp duyệt → ĐÃ DEPLOY ee3d878 (CI OK). Prod: kiểm build trên VPS + trang chủ, /hr, /careers, ảnh v3 đều 200. Chưa có mail thật nào gửi với header mới — xem mail đầu tiên.

@@ -2,7 +2,7 @@
 
 ## Doing
 
-- [ ] Mail HR: header logo mỏng đi 35% (2026-12-29) — code + ảnh v3 xong, CHỜ sếp duyệt ảnh xem trước rồi commit + push. LOG 2026-12-29
+- [x] Mail HR: header logo mỏng đi 35% (2026-12-29) — ĐÃ DEPLOY ee3d878. LOG 2026-12-29
 - [x] /company-profile: sửa theo rà soát (2026-12-27) — sếp duyệt, đã push deploy. Đã thay 5 logo mẫu ở trang chủ bằng logo khách thật. LOG 2026-12-27
 - [x] HR: nút "Tạm dừng" tuyển cho job (2026-12-23) — ĐÃ DEPLOY c796f4c, SQL CHECK sếp đã chạy, smoke prod OK. Theo dõi đơn/mail đầu tiên vào job tạm dừng. LOG 2026-12-23
 - [ ] Form báo giá: gửi xong chuyển sang /thank-you (yêu cầu freelancer Ads Diệu Ngoan) (2026-12-10) — trang noindex, không vào sitemap; trackEvent chờ gtag event_callback (≤1,5s) rồi window.location.assign. Test 4/4, E2E local (mock /api/leads) đạt. ĐÃ DEPLOY 57d3dd8 (CI OK, prod 200 + noindex, bundle có redirect + AW conversion). Chờ freelancer đặt chuyển đổi URL + lead thật đầu tiên. LOG 2026-12-10
