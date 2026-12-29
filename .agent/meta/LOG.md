@@ -6950,3 +6950,9 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Sếp OK gỡ logo ở trang chủ: DB page_slots id 51 (Gemmob) + 54 (Sky Mavis) is_active=false, bật lại ở /admin → Page Slots.
 - Sếp xác nhận 5 logo dự phòng trang chủ (ReelPlay, SKgames, Beast League, Foxium, Lucksome) KHÔNG phải khách → FALLBACK_CLIENT_LOGOS thay bằng 13 logo khách thật (cùng slot client-logos).
 - ĐÃ DEPLOY ac1ba56 (CI OK). Prod: trang chủ bình thường và khi chặn API slot đều chỉ có 13 logo khách thật.
+
+## 2026-12-29 — Mail HR: header logo mỏng đi 35%
+- Sếp gửi ảnh mail nghỉ phép (Platform) yêu cầu header mỏng 30-40%; chọn làm cả hai, phần Platform sếp đã tự sửa.
+- Cắt khoảng đen của v2: 1200×272 → 1200×176 (hiển thị 600×88), logo giữ cỡ. File mới `cdn…/landing/logoCompany/mail-header-dark-v3.png` (đã upload; v2 giữ nguyên cho mail đã gửi). `HEADER_URL` trong src/lib/hr-email.ts + 2 test.
+- Kiểm: 342/342 test hr, tsc + eslint sạch, render 700px/500px OK. Chưa gửi mail thật.
+- CHƯA COMMIT/PUSH. Next Step: sếp duyệt ảnh xem trước → commit + push → smoke prod.
