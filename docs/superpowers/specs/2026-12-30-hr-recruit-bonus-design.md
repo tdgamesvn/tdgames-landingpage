@@ -1,6 +1,6 @@
 # Thưởng tuyển dụng HR + nâng cấp tab Hoa hồng — Design
 
-Ngày: 2026-12-30 · Trạng thái: **CHỜ SẾP DUYỆT** · Mở rộng `2026-10-29-referral-commission-design.md`.
+Ngày: 2026-12-30 · Trạng thái: **SẾP ĐÃ DUYỆT 30/12** · Mở rộng `2026-10-29-referral-commission-design.md`.
 Nguồn: đề xuất của HR Phương (Google Docs `1Uw0tyeyF-PkxuM66bKtc6P8O9BcwtH0Q8tJhH3xGqFM`), sếp chốt hướng trong chat 30/12.
 
 ## Vì sao
@@ -15,8 +15,7 @@ HR muốn được ghi nhận thưởng khi tuyển được người. Hiện `/
 5. **Không có mốc ngày áp dụng**: người vào từ trước mà đủ điều kiện vẫn được thưởng.
 6. Người đã nghỉ thì không trả → phải biết ai đã nghỉ, lấy từ Platform.
 
-**Còn mở — lịch trả:** sếp OK "50% sau 15 ngày, 50% sau 60 ngày" nhưng cũng nói "đi làm đủ 1 tháng thì mới nhận thưởng". Hai ý khác nhau,
-chờ sếp chốt. Chỉ là giá trị trong Cài đặt, không đổi thiết kế.
+7. **Lịch trả thưởng HR: 50% đủ 1 tháng, 50% đủ 2 tháng** (sếp chọn A, 30/12), giống mức nội bộ.
 
 ## Mục tiêu / không làm / coi là hỏng nếu
 - Mục tiêu: ca đủ điều kiện tự hiện ra cho sếp chốt, tính đúng mức, sếp duyệt, kế toán trả; có số tổng tháng và file xuất.
@@ -54,7 +53,7 @@ Trên mỗi ca hiện sẵn thông tin để sếp quyết, vì `referred_by` kh
 
 ### 2. Mức thưởng
 - Theo cấp bậc: Intern 500.000 · Junior/Mid 1.000.000 · Senior/Lead/Manager 2.000.000. Mức HR riêng theo job ghi đè.
-- Lịch trả mặc định tính từ ngày đi làm: chờ sếp chốt (xem "Còn mở").
+- Lịch trả mặc định: 50% đủ 1 tháng, 50% đủ 2 tháng tính từ ngày đi làm.
 - Đổi cấp bậc hoặc bỏ chốt: chỉ khi chưa đợt nào được duyệt / đã trả. Sau đó sếp sửa tay số tiền từng đợt.
 - Offer rời "Đã nhận" → huỷ đợt chưa duyệt. Nhận lại → ca quay về "Chờ sếp chốt", không tự sinh lại.
 - Lịch trả của mọi loại (HR, nội bộ, headhunter) chọn được ngày hoặc tháng cho từng mốc. Mức hiện tại giữ nguyên số.
