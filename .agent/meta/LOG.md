@@ -6956,3 +6956,10 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Cắt khoảng đen của v2: 1200×272 → 1200×176 (hiển thị 600×88), logo giữ cỡ. File mới `cdn…/landing/logoCompany/mail-header-dark-v3.png` (đã upload; v2 giữ nguyên cho mail đã gửi). `HEADER_URL` trong src/lib/hr-email.ts + 2 test.
 - Kiểm: 342/342 test hr, tsc + eslint sạch, render 700px/500px OK. Chưa gửi mail thật.
 - Sếp duyệt → ĐÃ DEPLOY ee3d878 (CI OK). Prod: kiểm build trên VPS + trang chủ, /hr, /careers, ảnh v3 đều 200. Chưa có mail thật nào gửi với header mới — xem mail đầu tiên.
+
+## 2026-12-30 — /hr: thưởng tuyển dụng HR + nâng cấp tab Hoa hồng: thiết kế (chưa code)
+- HR Phương gửi đề xuất (Google Docs 1Uw0tyeyF-PkxuM66bKtc6P8O9BcwtH0Q8tJhH3xGqFM). Đối chiếu code: khoảng nửa đã có (mức theo job, gộp mã, snapshot, huỷ khi nghỉ, nhắc hạn).
+- Sếp chốt: CÓ thưởng HR, chỉ ca HR tự tìm (thay quyết định 29/10 "HR không hưởng"); phiếu TTD-0002 (Trần Nguyễn Bảo Anh) đã duyệt + đã trả ở nơi khác; ca có người giới thiệu thì HR không được thêm.
+- Spec `docs/superpowers/specs/2026-12-30-hr-recruit-bonus-design.md`, builder check đã rà → đổi sang "sếp chốt từng ca rồi khoản mới sinh" (chặn HR sửa ngày đi làm / mã ref / nộp hộ để lọt điều kiện). Chưa đụng code, DB.
+- 2 khoản "Chưa đặt mức" (thuy-dien, dieu-anh): chỉ cần phân loại người giới thiệu rồi bấm Tính lại, không cần sửa app.
+- Next Step: sếp duyệt spec + chốt ngày áp dụng / Chu Hà My → viết plan → code trên nhánh.
