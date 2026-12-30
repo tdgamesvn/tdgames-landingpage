@@ -6962,4 +6962,5 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Sếp chốt: CÓ thưởng HR, chỉ ca HR tự tìm (thay quyết định 29/10 "HR không hưởng"); phiếu TTD-0002 (Trần Nguyễn Bảo Anh) đã duyệt + đã trả ở nơi khác; ca có người giới thiệu thì HR không được thêm.
 - Spec `docs/superpowers/specs/2026-12-30-hr-recruit-bonus-design.md`, builder check đã rà → đổi sang "sếp chốt từng ca rồi khoản mới sinh" (chặn HR sửa ngày đi làm / mã ref / nộp hộ để lọt điều kiện). Chưa đụng code, DB.
 - 2 khoản "Chưa đặt mức" (thuy-dien, dieu-anh): chỉ cần phân loại người giới thiệu rồi bấm Tính lại, không cần sửa app.
-- Next Step: sếp duyệt spec + chốt ngày áp dụng / Chu Hà My → viết plan → code trên nhánh.
+- Sếp trả lời: mức OK, link công khai của HR cũng tính, KHÔNG có mốc ngày áp dụng. Sếp hỏi app có biết ai nghỉ không → /hr không tự biết; cầu nối `hiring_status` có `status` active/inactive (không có ngày nghỉ). Kiểm thật: Chu Hà My `inactive` trên Platform, /hr chưa nhập ngày nghỉ; Ngọc lệch ngày đi làm (/hr 03/12, Platform 07/12). Spec thêm mục 2b: Platform báo nghỉ → chặn chốt/duyệt/trả tới khi nhập ngày nghỉ.
+- Next Step: sếp chốt lịch trả (15/60 ngày hay phải đủ 1 tháng — hai câu trả lời mâu thuẫn) → viết plan → code trên nhánh.
