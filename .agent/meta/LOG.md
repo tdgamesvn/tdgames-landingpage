@@ -6964,3 +6964,10 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - 2 khoản "Chưa đặt mức" (thuy-dien, dieu-anh): chỉ cần phân loại người giới thiệu rồi bấm Tính lại, không cần sửa app.
 - Sếp trả lời: mức OK, link công khai của HR cũng tính, KHÔNG có mốc ngày áp dụng. Sếp hỏi app có biết ai nghỉ không → /hr không tự biết; cầu nối `hiring_status` có `status` active/inactive (không có ngày nghỉ). Kiểm thật: Chu Hà My `inactive` trên Platform, /hr chưa nhập ngày nghỉ; Ngọc lệch ngày đi làm (/hr 03/12, Platform 07/12). Spec thêm mục 2b: Platform báo nghỉ → chặn chốt/duyệt/trả tới khi nhập ngày nghỉ.
 - Next Step: sếp chốt lịch trả (15/60 ngày hay phải đủ 1 tháng — hai câu trả lời mâu thuẫn) → viết plan → code trên nhánh.
+- Sếp chọn lịch trả "A" (50% đủ 1 tháng, 50% đủ 2 tháng) → code xong trên nhánh `feat/hr-recruit-bonus` (chưa push, chưa merge).
+- Đã làm: chốt thưởng HR từng ca, mức theo cấp bậc / theo job, mốc theo ngày, chặn duyệt khi Platform báo nghỉ, 4 thẻ tổng, lọc loại + tháng, xuất CSV mở bằng Excel, mã phiếu TDG-, lịch sử đổi mức, cron nhắc Sếp ca chờ chốt / đợt HR đến hạn và nhắc HR nhập ngày nghỉ.
+- Prod: đã chạy PHẦN A của migration 20261230000000 (chỉ thêm; checksum 2 khoản cũ không đổi) + ghi sẵn "Không thưởng: Đã trả ở nơi khác (TTD-0002)" cho Trần Nguyễn Bảo Anh. PHẦN B (có DROP) chưa chạy.
+- Kiểm: 635/635 test, tsc, eslint, build sạch; API local đọc dữ liệu thật OK (Chu Hà My hiện ở "chờ chốt" nhưng bị chặn vì Platform báo nghỉ). Hai lượt rà độc lập, đã sửa hết các lỗi quan trọng (hai người chốt cùng lúc, ca kẹt, người huỷ, ngày nghỉ tương lai).
+- CHƯA kiểm: ghi thật xuống DB các luồng thưởng / tạo đợt thiếu / bỏ chốt / đổi mã (cần PHẦN B vì CHECK cũ chặn loại `hr`).
+- Có sẵn, không thuộc việc này: trên điện thoại thanh tab /hr làm trang tràn ngang ~360px với tài khoản Sếp.
+- Next Step: sếp chạy PHẦN B + OK → `git switch feat/hr-recruit-bonus`, E2E local bằng hồ sơ test (dọn ngay), merge main, push, smoke, nhắc sếp bật trong Cài đặt.
