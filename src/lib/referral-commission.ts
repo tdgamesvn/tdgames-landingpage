@@ -472,7 +472,7 @@ export type PayoutGuard = { boss: boolean; self: boolean; hrBeneficiary: boolean
  * actor.hrBeneficiary = người nhận là tài khoản HR → chỉ Sếp duyệt (HR khác cũng không).
  * actor.platformLeft = Platform báo đã nghỉ mà hồ sơ chưa có ngày nghỉ → không ai duyệt/trả được, kể cả Sếp.
  * actor.leftDate = ngày nghỉ trên hồ sơ: đợt có hạn sau ngày này không duyệt/trả được
- * (ngày nghỉ lấy từ Platform không tự huỷ đợt đã duyệt nên phải chặn ở đây).
+ * (ngày nghỉ lấy từ Platform không tự huỷ đợt đã duyệt nên phải chặn ở đây), cũng không sửa hạn được để lách.
  */
 export function checkPayoutAction(
   perms: Set<PermissionKey>,
@@ -486,7 +486,7 @@ export function checkPayoutAction(
   const state = (message: string): PayoutDenied => ({ code: "state", message });
   const OFFER_MSG = "Offer của ứng viên không còn ở Đã nhận — cần xử lý tay";
   const selfLocked = actor.self && !actor.boss;
-  const leftBeforeDue = !!actor.leftDate && !!p.due_date && p.due_date > actor.leftDate;
+  const leftBeforeDue = !!actor.leftDate && (!p.due_date || p.due_date > actor.leftDate);
   switch (a.action) {
     case "approve":
       if (!perms.has("referrals.manage")) return forbidden("Bạn không có quyền xác nhận khoản hoa hồng");
@@ -516,6 +516,7 @@ export function checkPayoutAction(
       if (!perms.has("referrals.pay")) return forbidden("Bạn không có quyền sửa số tiền / hạn khoản hoa hồng");
       if (selfLocked) return forbidden(SELF_PAYOUT_MSG);
       if (p.status === "cancelled") return state("Khoản đã huỷ không sửa được");
+      if (a.due_date !== undefined && a.due_date !== p.due_date && leftBeforeDue) return state(LEFT_BEFORE_DUE_MSG);
       if (p.status === "paid" && (a.amount !== undefined || a.due_date !== undefined)) return state("Khoản đã chuyển khoản chỉ được sửa ghi chú");
       return null;
   }

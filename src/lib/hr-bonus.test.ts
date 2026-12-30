@@ -100,6 +100,14 @@ test("nghỉ trước hạn của đợt: không ai duyệt / trả được, k�
   assert.equal(checkPayoutAction(all, { ...approved, status: "due" }, { action: "approve" }, "2027-01-05", true, actor)?.message, LEFT_BEFORE_DUE_MSG);
   assert.equal(checkPayoutAction(all, approved, pay, "2027-01-05", true, { ...actor, leftDate: "2027-01-03" }), null);
   assert.equal(checkPayoutAction(all, approved, { action: "cancel", reason: "nghỉ" }, "2027-01-05", true, actor), null);
+  // Không lách được bằng cách sửa / xoá hạn rồi trả; ghi chú và gửi lại đúng hạn cũ thì được.
+  const edit = (due_date: string | null) => checkPayoutAction(all, approved, { action: "edit", due_date }, "2027-01-05", true, actor);
+  assert.equal(edit("2027-01-01")?.message, LEFT_BEFORE_DUE_MSG);
+  assert.equal(edit(null)?.message, LEFT_BEFORE_DUE_MSG);
+  assert.equal(edit("2027-01-03"), null);
+  assert.equal(checkPayoutAction(all, approved, { action: "edit", note: "x" }, "2027-01-05", true, actor), null);
+  assert.equal(checkPayoutAction(all, { ...approved, due_date: null }, pay, "2027-01-05", true, actor)?.message, LEFT_BEFORE_DUE_MSG);
+  assert.equal(checkPayoutAction(all, approved, { action: "edit", due_date: "2027-02-01" }, "2027-01-05", true, { ...actor, leftDate: null }), null);
 });
 
 test("workStatesFrom: active / inactive / không nối / trạng thái lạ / Platform lỗi", () => {

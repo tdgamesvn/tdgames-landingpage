@@ -218,7 +218,7 @@ export default function CommissionPayouts({
               const att = p.needs_attention;
               const selfLock = p.is_self && !isBoss; // khoản của chính mình: nhờ Sếp duyệt/sửa/trả
               const bossOnly = p.is_hr && !isBoss; // khoản của tài khoản HR: chỉ Sếp duyệt
-              const leftBeforeDue = !!p.left_date && !!p.due_date && p.due_date > p.left_date && (p.status === "due" || p.status === "approved");
+              const leftBeforeDue = !!p.left_date && (!p.due_date || p.due_date > p.left_date) && (p.status === "due" || p.status === "approved");
               const canApprove = canManage && !selfLock && !bossOnly && !p.platform_left && !leftBeforeDue && p.status === "due" && !att && p.amount !== null;
               const canCancel = canManage && p.status !== "paid" && p.status !== "cancelled";
               const canPayNow = canPay && !selfLock && !p.platform_left && !leftBeforeDue && p.status === "approved" && !att;

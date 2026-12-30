@@ -53,7 +53,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const hrBeneficiary = isHrBeneficiary(row, referrerHrUserId, staff ?? []);
     // Hỏi Platform ngay lúc duyệt / trả, không tin trạng thái đang hiện trên màn hình.
     const asks = action.action === "approve" || action.action === "pay";
-    const [work, placement] = asks ? await Promise.all([loadWorkStates([row.application_id]), loadPlacement(row.application_id)]) : [undefined, null];
+    const [work, placement] = await Promise.all([asks ? loadWorkStates([row.application_id]) : undefined, loadPlacement(row.application_id)]);
     const platformLeft = isLeftUnconfirmed(work?.get(row.application_id), placement?.left_date ?? null, today);
     const denied = checkPayoutAction(ctx.perms, row, action, today, app?.offer_status === "accepted", { boss, self, hrBeneficiary, platformLeft, leftDate: placement?.left_date ?? null });
     if (denied) return NextResponse.json({ error: denied.message }, { status: denied.code === "forbidden" ? 403 : 400 });
