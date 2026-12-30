@@ -133,6 +133,18 @@ function DecidedCase({ c, onReload }: { c: HrCase; onReload: () => Promise<void>
         </p>
         {err && <p role="alert" className="text-[12px] text-red-400">{err}</p>}
       </div>
+      {isBoss && c.refillable.length > 0 && (
+        <button
+          type="button"
+          disabled={busy || c.platform_left}
+          className="hr-secondary-btn hr-secondary-btn--sm"
+          onClick={() => {
+            if (confirm(`Tạo lại đợt đã huỷ của ${c.candidate_name}: ${c.refillable.join(", ")}?`)) void decide({ action: "refill" });
+          }}
+        >
+          Tạo lại đợt đã huỷ
+        </button>
+      )}
       {isBoss && !(c.decision === "bonus" && c.locked) && (
         <button
           type="button"

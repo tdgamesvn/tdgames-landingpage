@@ -24,6 +24,12 @@ const STATUS_CLS: Record<PayoutStatus, string> = {
 };
 const ALL: PayoutStatus[] = ["upcoming", "due", "approved", "paid", "cancelled"];
 
+/** Người bấm Huỷ (khoản tự huỷ khi nghỉ / offer rút thì không có). */
+function cancelledBy(p: PayoutView): string | null {
+  const e = (p.edits as { field?: string; new?: unknown; by?: string }[]).findLast((x) => x?.field === "status" && x.new === "cancelled");
+  return e?.by ?? null;
+}
+
 type Open = { id: string; kind: "pay" | "edit" | "cancel" } | null;
 
 export default function CommissionPayouts({
@@ -228,6 +234,7 @@ export default function CommissionPayouts({
                     {p.candidate_name}
                     {p.start_date && <div className="text-[11px] text-white/40">đi làm {viDate(p.start_date)}</div>}
                     {p.left_date && <div className="text-[11px] text-white/40">nghỉ {viDate(p.left_date)}</div>}
+                    {p.status !== "paid" && p.status !== "cancelled" && p.date_notes.map((n) => <div key={n} className="max-w-[220px] text-[11px] text-amber-300/80">{n}</div>)}
                     <div className="max-w-[220px]"><PlatformNote state={p.work_state} left={p.platform_left} /></div>
                   </td>
                   <td className="px-2 py-2.5 text-white/60">{p.job_title || "—"}</td>
@@ -256,7 +263,7 @@ export default function CommissionPayouts({
                   <td className="px-2 py-2.5">
                     <div className={`font-semibold ${STATUS_CLS[p.status]}`}>{STATUS_LABEL[p.status]}</div>
                     {p.status === "paid" && p.paid_date && <div className="text-[11px] text-white/40">{viDate(p.paid_date)}</div>}
-                    {p.status === "cancelled" && p.cancel_reason && <div className="max-w-[180px] text-[11px] text-white/40">{p.cancel_reason}</div>}
+                    {p.status === "cancelled" && p.cancel_reason && <div className="max-w-[180px] text-[11px] text-white/40">{p.cancel_reason}{cancelledBy(p) && ` (${cancelledBy(p)} huỷ)`}</div>}
                     {att && <div className={`mt-1 ${warnCls}`}>Offer đã đổi — cần xử lý tay</div>}
                     {p.status === "approved" && p.bank_changed_recent && (
                       <div className={`mt-1 ${warnCls}`}>TK nhận tiền vừa đổi bởi {p.bank_changed_by ?? "ai đó"} — kiểm tra trước khi chuyển</div>
@@ -270,7 +277,7 @@ export default function CommissionPayouts({
                   <td className="px-4 py-2.5">
                     <div className="flex flex-wrap justify-end gap-1.5">
                       {canApprove && (
-                        <button type="button" disabled={busy === p.id} className="hr-primary-btn h-8 px-3 text-[12px] font-semibold" onClick={() => void send(p, { action: "approve" })}>
+                        <button type="button" disabled={busy === p.id} className="hr-primary-btn h-8 px-3 text-[12px] font-semibold" onClick={() => void send(p, { action: "approve", amount: p.amount })}>
                           Xác nhận còn làm
                         </button>
                       )}

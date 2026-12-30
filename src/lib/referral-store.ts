@@ -38,7 +38,7 @@ import {
   type ReferrerLite,
   type StaffLite,
 } from "./referral-commission.ts";
-import { isHrBeneficiary, isLeftUnconfirmed, type WorkState } from "./hr-bonus.ts";
+import { isHrBeneficiary, isLeftUnconfirmed, placementNotes, type WorkState } from "./hr-bonus.ts";
 
 export type PayoutRow = {
   id: string;
@@ -189,6 +189,12 @@ export async function syncApplicationPayouts(
   const existingRows = await loadPayouts(appId);
   // Đã chốt thưởng HR → không sinh thêm hoa hồng, không đụng các đợt của HR.
   if (existingRows.some((p) => p.beneficiary_kind === "hr" && p.status !== "cancelled")) return none("hr_bonus");
+  // Sếp đã chốt (thưởng hay không) cho chính tài khoản này → gắn referrer / đổi vai sau đó cũng không trả thêm.
+  if (b.hrUserId) {
+    const { data: dec, error: decErr } = await db.from("hr_bonus_decisions").select("decision, hr_user_id").eq("application_id", appId).maybeSingle();
+    if (decErr) throw new Error(`syncApplicationPayouts.decision: ${decErr.message}`);
+    if (dec?.decision && dec.hr_user_id === b.hrUserId) return none("hr_bonus");
+  }
   const existing = payoutsLite(existingRows);
 
   const leftDate = placement?.left_date && isValidDate(placement.left_date) ? placement.left_date : null;
@@ -313,6 +319,8 @@ export type PayoutView = Omit<PayoutRow, "status" | "edits"> & {
   approved_date: string | null;
   start_date: string | null;
   left_date: string | null;
+  /** Ngày đi làm / ngày nghỉ từng bị ai đổi (chỉ khoản của HR). */
+  date_notes: string[];
   /** Platform báo còn làm / đã nghỉ; null = không hỏi (khoản đã trả / đã huỷ). */
   work_state: WorkState | null;
   /** Platform báo đã nghỉ mà chưa có ngày nghỉ → không duyệt / trả được. */
@@ -351,13 +359,13 @@ async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActo
   const banks = new Map((refRes.data ?? []).map((x) => [x.id as string, x as { bank_changed_at: string | null; bank_changed_by: string | null; hr_user_id: string | null }]));
   const nowMs = Date.now();
   const [plRes, olRes, staffRes] = await Promise.all([
-    db.from("referral_placements").select("application_id, start_confirmed, start_date, left_date").in("application_id", appIds),
+    db.from("referral_placements").select("application_id, start_confirmed, start_date, left_date, history").in("application_id", appIds),
     db.from("offer_letters").select("application_id, start:data->>startDate").in("application_id", appIds),
     db.from("hr_users").select("id, role"),
   ]);
   for (const x of [plRes, olRes, staffRes]) if (x.error) throw new Error(`toPayoutViews.extra: ${x.error.message}`);
   const placements = new Map(
-    (plRes.data ?? []).map((x) => [x.application_id as string, x as { start_confirmed: boolean; start_date: string | null; left_date: string | null }]),
+    (plRes.data ?? []).map((x) => [x.application_id as string, x as { start_confirmed: boolean; start_date: string | null; left_date: string | null; history: unknown }]),
   );
   const offerStart = new Map((olRes.data ?? []).map((x) => [x.application_id as string, x.start as string | null]));
   const staff = (staffRes.data ?? []) as { id: string; role: string }[];
@@ -368,17 +376,19 @@ async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActo
     const refHrUserId = r.referrer_id ? (banks.get(r.referrer_id)?.hr_user_id ?? null) : null;
     const start = pl?.start_date ?? offerStart.get(r.application_id) ?? null;
     const workState = work?.get(r.application_id) ?? null;
+    const isHr = isHrBeneficiary(r, refHrUserId, staff);
     return {
       ...r,
       status: effectiveStatus(r, today),
       label: milestoneLabel(r.milestone_months, r.milestone_days),
       due_estimated: r.due_date !== null && pl?.start_confirmed !== true,
-      is_hr: isHrBeneficiary(r, refHrUserId, staff),
+      is_hr: isHr,
+      date_notes: isHr ? placementNotes(pl?.history) : [],
       approved_date: r.approved_at ? vnDateKey(new Date(r.approved_at)) : null,
       start_date: start && isValidDate(start) ? start : null,
       left_date: pl?.left_date ?? null,
       work_state: workState,
-      platform_left: isLeftUnconfirmed(workState ?? undefined, pl?.left_date ?? null),
+      platform_left: isLeftUnconfirmed(workState ?? undefined, pl?.left_date ?? null, today),
       candidate_name: app?.full_name ?? "",
       job_title: r.job_id ? (jobs.get(r.job_id) ?? "") : "",
       bank_changed_recent: r.referrer_id ? bankChangedRecent(banks.get(r.referrer_id)?.bank_changed_at ?? null, nowMs) : false,

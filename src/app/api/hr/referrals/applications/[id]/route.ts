@@ -93,7 +93,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     // Ghi ngày nghỉ trước để bước áp lại huỷ mốc (trong applyStartDateChange) dùng ngày nghỉ mới.
-    if (patch.left_date !== undefined) await savePlacement(id, { left_date: patch.left_date });
+    if (patch.left_date !== undefined) {
+      const old = (await loadPlacement(id))?.left_date ?? null;
+      const entry = { at: new Date().toISOString(), by: ctx.user.displayName, field: "left_date", old, new: patch.left_date };
+      await savePlacement(id, { left_date: patch.left_date }, old === patch.left_date ? undefined : entry);
+    }
 
     if (patch.start_date !== undefined) {
       // Ghi ngày đi làm → dời hạn khoản → áp lại huỷ mốc sau ngày nghỉ.

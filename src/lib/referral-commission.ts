@@ -395,17 +395,17 @@ export function offerTransition(oldStatus: string | null, newStatus: string | nu
 // ── Thao tác khoản + dữ liệu người giới thiệu ─────────────────────────────
 
 export type PayoutAction =
-  | { action: "approve" }
+  | { action: "approve"; amount?: number }
   | { action: "cancel"; reason: string }
   | { action: "pay"; paid_date: string }
   | { action: "edit"; amount?: number; due_date?: string | null; note?: string };
 
-/** Đọc body thao tác khoản; key lạ bị bỏ qua. */
+/** Đọc body thao tác khoản; key lạ bị bỏ qua. approve.amount = số tiền người duyệt đang thấy (route so với số hiện tại). */
 export function parsePayoutAction(v: unknown): PayoutAction | { error: string } {
   if (!isRecord(v)) return { error: "Yêu cầu không hợp lệ" };
   switch (v.action) {
     case "approve":
-      return { action: "approve" };
+      return typeof v.amount === "number" ? { action: "approve", amount: v.amount } : { action: "approve" };
     case "cancel": {
       const reason = typeof v.reason === "string" ? v.reason.trim() : "";
       if (!reason || reason.length > 500) return { error: "Lý do huỷ phải từ 1 đến 500 ký tự" };

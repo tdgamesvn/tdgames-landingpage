@@ -121,11 +121,12 @@ export function refChangeTouchesHr(oldCode: string | null, newCode: string | nul
 export type HrBonusAction =
   | { action: "bonus"; level: HrBonusLevel | null }
   | { action: "none"; reason: string }
+  | { action: "refill" }
   | { action: "reset" };
 
 export function parseHrBonusAction(v: unknown): HrBonusAction | { error: string } {
   if (!isRecord(v)) return { error: "Yêu cầu không hợp lệ" };
-  if (v.action === "reset") return { action: "reset" };
+  if (v.action === "reset" || v.action === "refill") return { action: v.action };
   if (v.action === "none") {
     const reason = typeof v.reason === "string" ? v.reason.trim() : "";
     if (!reason || reason.length > 500) return { error: "Lý do không thưởng phải từ 1 đến 500 ký tự" };
@@ -157,8 +158,20 @@ export function workStatesFrom(appIds: string[], items: { hiring_ref?: unknown; 
   );
 }
 
-/** Platform báo đã nghỉ mà hồ sơ chưa có ngày nghỉ → chặn chốt / duyệt / trả. */
-export const isLeftUnconfirmed = (state: WorkState | undefined, leftDate: string | null) => state === "inactive" && !leftDate;
+/** Platform báo đã nghỉ mà hồ sơ chưa có ngày nghỉ (hoặc ghi ngày ở tương lai) → chặn chốt / duyệt / trả. */
+export const isLeftUnconfirmed = (state: WorkState | undefined, leftDate: string | null, today: string) =>
+  state === "inactive" && (!leftDate || leftDate > today);
+
+/** Ai đã đổi ngày đi làm / ngày nghỉ / mã giới thiệu — hiện cho Sếp trước khi chốt, duyệt. */
+export function placementNotes(history: unknown): string[] {
+  const label: Record<string, string> = { start_date: "Ngày đi làm", left_date: "Ngày nghỉ", referred_by: "Mã giới thiệu" };
+  const vnDay = (iso: unknown) => viDate(new Date(String(iso)).toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }));
+  return (Array.isArray(history) ? history : []).flatMap((h) => {
+    if (!isRecord(h) || typeof h.field !== "string" || !label[h.field]) return [];
+    const text = (v: unknown) => (typeof v !== "string" || !v ? "trống" : h.field === "referred_by" ? v : viDate(v));
+    return [`${label[h.field]} đổi từ ${text(h.old)} sang ${text(h.new)} (${h.by}, ${vnDay(h.at)})`];
+  });
+}
 
 // ── Thẻ tổng + xuất file ───────────────────────────────────────────────────
 

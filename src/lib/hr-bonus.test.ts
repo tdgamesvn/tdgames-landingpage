@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_HR_BONUS, csvCell, hrBonusRule, hrSourceOwner, isHrBeneficiary, isLeftUnconfirmed, isPendingHrCase, parseHrBonusAction,
+  DEFAULT_HR_BONUS, csvCell, hrBonusRule, hrSourceOwner, isHrBeneficiary, isLeftUnconfirmed, isPendingHrCase, parseHrBonusAction, placementNotes,
   parseHrBonusConfig, parseHrJobRule, payoutCode, payoutKpis, payoutsCsv, readHrBonusConfig, refChangeTouchesHr, workStatesFrom, type CsvPayout,
 } from "./hr-bonus.ts";
 import {
@@ -95,9 +95,11 @@ test("workStatesFrom: active / inactive / không nối / trạng thái lạ / Pl
   const m = workStatesFrom(["a", "b", "c", "d"], [{ hiring_ref: "a", status: "active" }, { hiring_ref: "b", status: "inactive" }, { hiring_ref: "d", status: "probation" }]);
   assert.deepEqual([...m.values()], ["active", "inactive", "not_linked", "unknown"]);
   assert.deepEqual([...workStatesFrom(["a"], null).values()], ["unknown"]);
-  assert.equal(isLeftUnconfirmed("inactive", null), true);
-  assert.equal(isLeftUnconfirmed("inactive", "2026-12-20"), false);
-  for (const s of ["active", "not_linked", "unknown"] as const) assert.equal(isLeftUnconfirmed(s, null), false);
+  assert.equal(isLeftUnconfirmed("inactive", null, "2026-12-30"), true);
+  assert.equal(isLeftUnconfirmed("inactive", "2026-12-20", "2026-12-30"), false);
+  assert.equal(isLeftUnconfirmed("inactive", "2026-12-30", "2026-12-30"), false);
+  assert.equal(isLeftUnconfirmed("inactive", "2027-02-01", "2026-12-30"), true); // ghi ngày nghỉ ở tương lai không mở khoá được
+  for (const s of ["active", "not_linked", "unknown"] as const) assert.equal(isLeftUnconfirmed(s, null, "2026-12-30"), false);
 });
 
 test("nhận offer → rút → nhận lại sau khi đợt 1 đã trả: chốt lại chỉ sinh đợt 2; khác mức thì xử lý tay", () => {
@@ -132,11 +134,25 @@ test("bật lại referrer gắn tài khoản /hr: chỉ Sếp", () => {
   assert.ok(!("error" in parseReferrerInput({ ...body, active: false }, { ...ctx, actorIsBoss: false })));
 });
 
+test("placementNotes: ai đổi ngày đi làm / ngày nghỉ / mã; dòng lạ bỏ qua", () => {
+  const at = "2026-12-30T18:00:00Z"; // 31/12 giờ Việt Nam
+  assert.deepEqual(
+    placementNotes([
+      { at, by: "HR A", field: "left_date", old: null, new: "2026-12-20" },
+      { at, by: "HR A", field: "referred_by", old: "a", new: null },
+      { at, by: "HR A", field: "khac", old: 1, new: 2 },
+      null,
+    ]),
+    ["Ngày nghỉ đổi từ trống sang 20/12/2026 (HR A, 31/12/2026)", "Mã giới thiệu đổi từ a sang trống (HR A, 31/12/2026)"],
+  );
+  assert.deepEqual(placementNotes(undefined), []);
+});
 test("parseHrBonusAction", () => {
   assert.deepEqual(parseHrBonusAction({ action: "bonus", level: "senior" }), { action: "bonus", level: "senior" });
   assert.deepEqual(parseHrBonusAction({ action: "bonus" }), { action: "bonus", level: null });
   assert.deepEqual(parseHrBonusAction({ action: "none", reason: " đã trả " }), { action: "none", reason: "đã trả" });
   assert.deepEqual(parseHrBonusAction({ action: "reset" }), { action: "reset" });
+  assert.deepEqual(parseHrBonusAction({ action: "refill" }), { action: "refill" });
   for (const v of [null, {}, { action: "bonus", level: "ceo" }, { action: "none", reason: " " }]) assert.ok("error" in parseHrBonusAction(v));
 });
 

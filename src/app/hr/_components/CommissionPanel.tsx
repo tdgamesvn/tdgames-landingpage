@@ -244,7 +244,9 @@ export function ReferralOfferBlock({
       if (st) onStartDateChange?.(st.date, st.confirmed);
     }
     // needsManual: cờ đã lưu trên hồ sơ → hiện ở khung cảnh báo bên dưới, không báo "thành công".
-    if (r.data.needsManual !== true && okText) setNote(okText);
+    const skipped = (r.data.sync as { skipped?: string | null } | null)?.skipped;
+    if (body.recalc && skipped) setNote(skipped === "not_commissionable" ? "Hồ sơ chưa nhận offer hoặc là freelancer, không có khoản để tính." : "Không có hoa hồng giới thiệu để tính lại. Thưởng HR do Sếp chốt ở tab Hoa hồng.");
+    else if (r.data.needsManual !== true && okText) setNote(okText);
   }
 
 

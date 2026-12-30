@@ -36,6 +36,12 @@ create index if not exists referral_rule_history_at_idx on public.referral_rule_
 alter table public.hr_bonus_decisions enable row level security;
 alter table public.referral_rule_history enable row level security;
 
+-- Phiếu TTD-0002 đã trả ở nơi khác: chốt sẵn "Không thưởng" để không sinh lại khoản.
+insert into public.hr_bonus_decisions (application_id, decision, hr_user_id, reason, decided_by, decided_at)
+select a.id, 'none', (select u.id from public.hr_users u where a.referred_by = any(u.ref_codes) limit 1), 'Đã trả ở nơi khác (TTD-0002)', 'Sếp (chốt 30/12)', now()
+from public.applications a where a.id = '66d71b7b-b810-4a90-81a4-abf73aa91519'
+on conflict (application_id) do nothing;
+
 -- PHẦN B — có DROP, Sếp chạy trong SQL editor TRƯỚC khi deploy. Chỉ nới điều kiện, không đổi dòng nào.
 begin;
 alter table public.referral_payouts drop constraint if exists referral_payouts_beneficiary_kind_check;

@@ -54,9 +54,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // Hỏi Platform ngay lúc duyệt / trả, không tin trạng thái đang hiện trên màn hình.
     const asks = action.action === "approve" || action.action === "pay";
     const [work, placement] = asks ? await Promise.all([loadWorkStates([row.application_id]), loadPlacement(row.application_id)]) : [undefined, null];
-    const platformLeft = isLeftUnconfirmed(work?.get(row.application_id), placement?.left_date ?? null);
+    const platformLeft = isLeftUnconfirmed(work?.get(row.application_id), placement?.left_date ?? null, today);
     const denied = checkPayoutAction(ctx.perms, row, action, today, app?.offer_status === "accepted", { boss, self, hrBeneficiary, platformLeft });
     if (denied) return NextResponse.json({ error: denied.message }, { status: denied.code === "forbidden" ? 403 : 400 });
+    if (action.action === "approve" && action.amount !== undefined && action.amount !== row.amount) {
+      return NextResponse.json({ error: "Số tiền vừa được sửa — tải lại trang rồi duyệt lại" }, { status: 409 });
+    }
 
     const now = new Date().toISOString();
     const by = ctx.user.displayName;
@@ -69,7 +72,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         patch = { status: "paid", paid_by: by, paid_date: action.paid_date };
         break;
       case "cancel":
-        patch = { status: "cancelled", cancel_reason: action.reason };
+        patch = {
+          status: "cancelled",
+          cancel_reason: action.reason,
+          edits: [...(Array.isArray(row.edits) ? row.edits : []), { at: now, by, by_user_id: ctx.user.id, field: "status", old: row.status, new: "cancelled" }],
+        };
         break;
       case "edit": {
         patch = {};

@@ -362,6 +362,10 @@ const nst: RecipientStaff[] = [
   { id: "u-thao", role: "accountant", disabled: false, discord_user_id: "2" }, { id: "u-toan", role: "boss", disabled: false, discord_user_id: "3" },
   { id: "u-lead", role: "leader", disabled: false, discord_user_id: "4" }];
 const nperms = new Map(HR_ROLES.map((r) => [r, effectivePermissions(r, [])]));
+test("parsePayoutAction: duyệt kèm số tiền đang thấy", () => {
+  assert.deepEqual(parsePayoutAction({ action: "approve", amount: 500_000 }), { action: "approve", amount: 500_000 });
+  assert.deepEqual(parsePayoutAction({ action: "approve" }), { action: "approve" });
+});
 test("referralNotifyTargets: thưởng HR tới hạn / chờ chốt → chỉ Sếp, kể cả khi HR là người phụ trách", () => {
   const bosses = nst.filter((u) => u.role === "boss" && !u.disabled).map((u) => u.id);
   const hr = nst.find((u) => u.role === "hr")!.id;

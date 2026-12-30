@@ -31,7 +31,7 @@ function toNotifyRows(rows: Row[]) {
 }
 
 /** Người đã nghỉ trên Platform mà hồ sơ chưa có ngày nghỉ, còn khoản chưa trả → nhắc HR nhập (1 lần/hồ sơ). */
-async function remindLeft(): Promise<number> {
+async function remindLeft(today: string): Promise<number> {
   const db = getSupabaseAdmin();
   const { data, error } = await db
     .from("referral_payouts")
@@ -48,7 +48,7 @@ async function remindLeft(): Promise<number> {
   const placement = new Map((pl.data ?? []).map((x) => [x.application_id as string, x]));
   const rows = [...byApp.values()].filter((r) => {
     const p = placement.get(r.application_id);
-    return !p?.left_alerted_at && isLeftUnconfirmed(work.get(r.application_id), (p?.left_date as string | null) ?? null);
+    return !p?.left_alerted_at && isLeftUnconfirmed(work.get(r.application_id), (p?.left_date as string | null) ?? null, today);
   });
   if (!rows.length || !(await notifyReferralPayouts("left", toNotifyRows(rows)))) return 0;
   const at = new Date().toISOString();
@@ -83,7 +83,19 @@ export async function GET(request: Request) {
   if (authError) return authError;
   const supabase = getSupabaseAdmin();
   const today = vnDateKey(new Date());
-  try {
+  const out = { today, movedToDue: 0, notifiedDue: 0, notifiedHrDue: 0, notifiedApproved: 0, notifiedCases: 0, notifiedLeft: 0 };
+  // Mỗi bước chạy riêng: một bước lỗi không chặn bước sau; có lỗi thì trả 500 để workflow báo đỏ.
+  const failed: string[] = [];
+  const step = async (name: string, run: () => Promise<void>) => {
+    try {
+      await run();
+    } catch (e) {
+      console.error(`[referrals] cron ${name}`, e);
+      failed.push(name);
+    }
+  };
+
+  await step("movedToDue", async () => {
     // Chỉ đụng upcoming (không chạm approved/paid/cancelled).
     const moved = await supabase
       .from("referral_payouts")
@@ -93,25 +105,28 @@ export async function GET(request: Request) {
       .lte("due_date", today)
       .select("id");
     if (moved.error) throw new Error(moved.error.message);
+    out.movedToDue = moved.data?.length ?? 0;
+  });
 
-    const out = { today, movedToDue: moved.data?.length ?? 0, notifiedDue: 0, notifiedHrDue: 0, notifiedApproved: 0, notifiedCases: 0, notifiedLeft: 0 };
-    const { staff, referrers } = await loadReferralBasics();
-    const isHr = (r: Row) => isHrBeneficiary(r, referrers.find((x) => x.id === r.referrer_id)?.hr_user_id ?? null, staff);
-    for (const [status, col, event, counter] of [
-      ["due", "due_notified_at", "due", "notifiedDue"],
-      ["due", "due_notified_at", "hr_due", "notifiedHrDue"],
-      ["approved", "approved_notified_at", "approved", "notifiedApproved"],
-    ] as const) {
-      const { data, error } = await supabase
-        .from("referral_payouts")
-        .select("id, application_id, amount_issue, beneficiary_kind, hr_user_id, referrer_id, applications(full_name, assignee_user_id)")
-        .eq("status", status)
-        .is(col, null);
+  for (const [status, col, event, counter] of [
+    ["due", "due_notified_at", "due", "notifiedDue"],
+    ["due", "due_notified_at", "hr_due", "notifiedHrDue"],
+    ["approved", "approved_notified_at", "approved", "notifiedApproved"],
+  ] as const) {
+    await step(counter, async () => {
+      const [{ staff, referrers }, { data, error }] = await Promise.all([
+        loadReferralBasics(),
+        supabase
+          .from("referral_payouts")
+          .select("id, application_id, amount_issue, beneficiary_kind, hr_user_id, referrer_id, applications(full_name, assignee_user_id)")
+          .eq("status", status)
+          .is(col, null),
+      ]);
       if (error) throw new Error(error.message);
+      const isHr = (r: Row) => isHrBeneficiary(r, referrers.find((x) => x.id === r.referrer_id)?.hr_user_id ?? null, staff);
       const rows = ((data ?? []) as Row[]).filter((r) => event === "approved" || isHr(r) === (event === "hr_due"));
-      if (!rows.length) continue;
-      const delivered = await notifyReferralPayouts(event, toNotifyRows(rows));
-      if (!delivered) continue; // chưa gửi được kênh nào → để ngày mai thử lại
+      if (!rows.length) return;
+      if (!(await notifyReferralPayouts(event, toNotifyRows(rows)))) return; // chưa gửi được kênh nào → để ngày mai thử lại
       const { error: upErr } = await supabase
         .from("referral_payouts")
         .update({ [col]: new Date().toISOString() })
@@ -119,12 +134,15 @@ export async function GET(request: Request) {
         .eq("status", status);
       if (upErr) throw new Error(upErr.message);
       out[counter] = rows.length;
-    }
-    out.notifiedLeft = await remindLeft();
-    out.notifiedCases = await remindCases();
-    return NextResponse.json(out);
-  } catch (e) {
-    console.error("[referrals] cron", e);
-    return NextResponse.json({ error: "Cron hoa hồng lỗi" }, { status: 500 });
+    });
   }
+  await step("notifiedLeft", async () => {
+    out.notifiedLeft = await remindLeft(today);
+  });
+  await step("notifiedCases", async () => {
+    out.notifiedCases = await remindCases();
+  });
+
+  if (failed.length) return NextResponse.json({ error: "Cron hoa hồng lỗi", failed, ...out }, { status: 500 });
+  return NextResponse.json(out);
 }
