@@ -29,4 +29,4 @@ chỉ thêm mốc theo ngày và chốt chặn duyệt/trả. HR không bao gi�
 - [x] 4. `hr-bonus-store.ts`, `platform-work-status.ts`; sửa `referral-store`, `offer-status-apply`.
 - [x] 5. API: `hr-bonus` (PUT cấu hình), `hr-bonus/[appId]` (POST chốt), job-rules thêm `hr`, defaults ghi lịch sử, applications/payouts/referrers siết quyền, cron + nhắc.
 - [x] 6. UI: ca chờ chốt, KPI, lọc, CSV, cài đặt HR, mức theo job, lịch sử.
-- [ ] 7. tsc, eslint, test, build, xem giao diện local; review độc lập; gửi sếp SQL; E2E sau khi sếp chạy SQL; deploy.
+- [x] 7. tsc, eslint, test, build, xem giao diện local; review độc lập; gửi sếp SQL; E2E sau khi sếp chạy SQL; deploy.

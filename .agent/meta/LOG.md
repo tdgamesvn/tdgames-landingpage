@@ -6971,3 +6971,6 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - CHƯA kiểm: ghi thật xuống DB các luồng thưởng / tạo đợt thiếu / bỏ chốt / đổi mã (cần PHẦN B vì CHECK cũ chặn loại `hr`).
 - Có sẵn, không thuộc việc này: trên điện thoại thanh tab /hr làm trang tràn ngang ~360px với tài khoản Sếp.
 - Next Step: sếp chạy PHẦN B + OK → `git switch feat/hr-recruit-bonus`, E2E local bằng hồ sơ test (dọn ngay), merge main, push, smoke, nhắc sếp bật trong Cài đặt.
+- Sếp chạy PHẦN B (kiểm: 2 CHECK nhận `hr`, unique index có ngày, checksum 2 khoản cũ không đổi) → E2E local ghi thật vào DB, tắt Discord/push/mail: 80/80 tình huống + bấm thử giao diện vai Sếp và HR. Đã dọn hết hồ sơ/job/tài khoản/cấu hình test, đặt lại bộ đếm mã phiếu (khoản kế tiếp là TDG-0003).
+- ĐÃ DEPLOY d62e093 (CI OK). Prod: /, /hr, /careers, /blog 200; API hoa hồng đọc đúng, thưởng HR = tắt, chưa đăng nhập → 401.
+- Next Step: sếp bật ở Hoa hồng › Cài đặt. Bật xong Chu Hà My sẽ hiện ở "Chờ Sếp chốt" (bị chặn tới khi có ngày nghỉ). Cron 9h T2–T6 sẽ nhắc Sếp ca chờ chốt. Nhờ HR Phương: ngày nghỉ Chu Hà My, ngày đi làm Tran Hong Ngoc, phân loại `thuy-dien` + `dieu-anh` rồi Tính lại.

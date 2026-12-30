@@ -2,7 +2,7 @@
 
 ## Doing
 
-- [ ] /hr thưởng tuyển dụng HR + nâng cấp tab Hoa hồng (2026-12-30) — CODE XONG trên nhánh `feat/hr-recruit-bonus` (chưa merge, chưa deploy). SQL phần A đã áp prod. CHỜ SẾP: chạy SQL phần B (có DROP) + OK deploy → E2E ghi thật rồi dọn → merge main, push → smoke. Mặc định TẮT. LOG 2026-12-30
+- [x] /hr thưởng tuyển dụng HR + nâng cấp tab Hoa hồng (2026-12-30) — ĐÃ DEPLOY d62e093, SQL phần A + B đã áp prod, E2E 80/80 (đã dọn), smoke prod OK. Thưởng HR đang TẮT, chờ sếp bật trong Hoa hồng › Cài đặt. Theo dõi ca chốt thật đầu tiên. LOG 2026-12-30
 - [x] Mail HR: header logo mỏng đi 35% (2026-12-29) — ĐÃ DEPLOY ee3d878. LOG 2026-12-29
 - [x] /company-profile: sửa theo rà soát (2026-12-27) — sếp duyệt, đã push deploy. Đã thay 5 logo mẫu ở trang chủ bằng logo khách thật. LOG 2026-12-27
 - [x] HR: nút "Tạm dừng" tuyển cho job (2026-12-23) — ĐÃ DEPLOY c796f4c, SQL CHECK sếp đã chạy, smoke prod OK. Theo dõi đơn/mail đầu tiên vào job tạm dừng. LOG 2026-12-23
