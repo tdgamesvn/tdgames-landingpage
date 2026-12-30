@@ -32,11 +32,13 @@ import {
   type CommissionKind,
   type CommissionRule,
   type DefaultRules,
+  type PayoutKind,
   type PayoutLite,
   type PayoutStatus,
   type ReferrerLite,
   type StaffLite,
 } from "./referral-commission.ts";
+import { isHrBeneficiary, isLeftUnconfirmed, type WorkState } from "./hr-bonus.ts";
 
 export type PayoutRow = {
   id: string;
@@ -44,9 +46,10 @@ export type PayoutRow = {
   referrer_id: string | null;
   hr_user_id: string | null;
   beneficiary_name: string;
-  beneficiary_kind: CommissionKind | null;
+  beneficiary_kind: PayoutKind | null;
   job_id: string | null;
   milestone_months: number;
+  milestone_days: number | null;
   percent: number;
   amount: number | null;
   amount_issue: AmountIssue | null;
@@ -56,11 +59,13 @@ export type PayoutRow = {
   due_date: string | null;
   status: PayoutStatus;
   approved_by: string | null;
+  approved_at: string | null;
   paid_by: string | null;
   paid_date: string | null;
   cancel_reason: string | null;
   note: string;
   edits: unknown[];
+  code_no: number | null;
 };
 
 export type Placement = {
@@ -73,7 +78,7 @@ export type Placement = {
 };
 
 const PAYOUT_COLUMNS =
-  "id, application_id, referrer_id, hr_user_id, beneficiary_name, beneficiary_kind, job_id, milestone_months, percent, amount, amount_issue, amount_edited, rule_key, rule_source, due_date, status, approved_by, paid_by, paid_date, cancel_reason, note, edits";
+  "id, application_id, referrer_id, hr_user_id, beneficiary_name, beneficiary_kind, job_id, milestone_months, milestone_days, percent, amount, amount_issue, amount_edited, rule_key, rule_source, due_date, status, approved_by, approved_at, paid_by, paid_date, cancel_reason, note, edits, code_no";
 
 export async function loadReferralBasics(): Promise<{ staff: StaffLite[]; referrers: ReferrerLite[]; defaults: DefaultRules }> {
   const db = getSupabaseAdmin();
@@ -157,9 +162,9 @@ export async function loadPayouts(appId: string): Promise<PayoutRow[]> {
 export async function syncApplicationPayouts(
   appId: string,
   opts: { replaceOpen: boolean },
-): Promise<{ created: number; deleted: number; skipped: "not_commissionable" | "no_referrer" | null; needsManual: boolean }> {
+): Promise<{ created: number; deleted: number; skipped: "not_commissionable" | "no_referrer" | "hr_bonus" | null; needsManual: boolean }> {
   const db = getSupabaseAdmin();
-  const none = (skipped: "not_commissionable" | "no_referrer") => ({ created: 0, deleted: 0, skipped, needsManual: false });
+  const none = (skipped: "not_commissionable" | "no_referrer" | "hr_bonus") => ({ created: 0, deleted: 0, skipped, needsManual: false });
 
   const { data: app, error: appErr } = await db
     .from("applications")
@@ -182,15 +187,9 @@ export async function syncApplicationPayouts(
   const start = await effectiveStartDate(appId);
   const placement = await loadPlacement(appId);
   const existingRows = await loadPayouts(appId);
-  const existing: PayoutLite[] = existingRows.map((p) => ({
-    id: p.id,
-    milestone_months: p.milestone_months,
-    status: p.status,
-    due_date: p.due_date,
-    rule_key: p.rule_key,
-    amount_edited: p.amount_edited,
-    amount_issue: p.amount_issue,
-  }));
+  // Đã chốt thưởng HR → không sinh thêm hoa hồng, không đụng các đợt của HR.
+  if (existingRows.some((p) => p.beneficiary_kind === "hr" && p.status !== "cancelled")) return none("hr_bonus");
+  const existing = payoutsLite(existingRows);
 
   const leftDate = placement?.left_date && isValidDate(placement.left_date) ? placement.left_date : null;
   const plan = planPayouts({
@@ -224,6 +223,7 @@ export async function syncApplicationPayouts(
       beneficiary_kind: b.kind,
       job_id: app.job_id ?? null,
       milestone_months: d.milestone_months,
+      milestone_days: d.milestone_days ?? null,
       percent: d.percent,
       amount: d.amount,
       amount_issue: d.amount_issue,
@@ -308,6 +308,15 @@ export type PayoutView = Omit<PayoutRow, "status" | "edits"> & {
   /** Người đang xem là người hưởng khoản này (isSelfPayout) — không phải Sếp thì không duyệt/sửa/trả. */
   is_self: boolean;
   edits: unknown[];
+  /** Người nhận là tài khoản HR → chỉ Sếp duyệt. */
+  is_hr: boolean;
+  approved_date: string | null;
+  start_date: string | null;
+  left_date: string | null;
+  /** Platform báo còn làm / đã nghỉ; null = không hỏi (khoản đã trả / đã huỷ). */
+  work_state: WorkState | null;
+  /** Platform báo đã nghỉ mà chưa có ngày nghỉ → không duyệt / trả được. */
+  platform_left: boolean;
 };
 
 export type PayoutActor = { id: string | null; ref_codes: string[] | null };
@@ -321,7 +330,7 @@ export async function loadPayoutActor(userId: string | null): Promise<PayoutActo
 }
 
 /** Gắn tên ứng viên / job / nhãn mốc / trạng thái hiển thị. Không bao giờ chứa lương. */
-async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActor): Promise<PayoutView[]> {
+async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActor, work?: Map<string, WorkState>): Promise<PayoutView[]> {
   if (!rows.length) return [];
   const db = getSupabaseAdmin();
   const appIds = [...new Set(rows.map((r) => r.application_id))];
@@ -341,20 +350,35 @@ async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActo
   if (refRes.error) throw new Error(`toPayoutViews.referrers: ${refRes.error.message}`);
   const banks = new Map((refRes.data ?? []).map((x) => [x.id as string, x as { bank_changed_at: string | null; bank_changed_by: string | null; hr_user_id: string | null }]));
   const nowMs = Date.now();
-  const { data: pl, error: plErr } = await db
-    .from("referral_placements")
-    .select("application_id, start_confirmed")
-    .in("application_id", appIds);
-  if (plErr) throw new Error(`toPayoutViews.placements: ${plErr.message}`);
-  const confirmed = new Map((pl ?? []).map((x) => [x.application_id as string, x.start_confirmed === true]));
+  const [plRes, olRes, staffRes] = await Promise.all([
+    db.from("referral_placements").select("application_id, start_confirmed, start_date, left_date").in("application_id", appIds),
+    db.from("offer_letters").select("application_id, start:data->>startDate").in("application_id", appIds),
+    db.from("hr_users").select("id, role"),
+  ]);
+  for (const x of [plRes, olRes, staffRes]) if (x.error) throw new Error(`toPayoutViews.extra: ${x.error.message}`);
+  const placements = new Map(
+    (plRes.data ?? []).map((x) => [x.application_id as string, x as { start_confirmed: boolean; start_date: string | null; left_date: string | null }]),
+  );
+  const offerStart = new Map((olRes.data ?? []).map((x) => [x.application_id as string, x.start as string | null]));
+  const staff = (staffRes.data ?? []) as { id: string; role: string }[];
   return rows.map((r) => {
     const app = apps.get(r.application_id);
     const attention = payoutNeedsAttention(r.status, app?.offer_status ?? null);
+    const pl = placements.get(r.application_id);
+    const refHrUserId = r.referrer_id ? (banks.get(r.referrer_id)?.hr_user_id ?? null) : null;
+    const start = pl?.start_date ?? offerStart.get(r.application_id) ?? null;
+    const workState = work?.get(r.application_id) ?? null;
     return {
       ...r,
       status: effectiveStatus(r, today),
-      label: milestoneLabel(r.milestone_months),
-      due_estimated: r.due_date !== null && confirmed.get(r.application_id) !== true,
+      label: milestoneLabel(r.milestone_months, r.milestone_days),
+      due_estimated: r.due_date !== null && pl?.start_confirmed !== true,
+      is_hr: isHrBeneficiary(r, refHrUserId, staff),
+      approved_date: r.approved_at ? vnDateKey(new Date(r.approved_at)) : null,
+      start_date: start && isValidDate(start) ? start : null,
+      left_date: pl?.left_date ?? null,
+      work_state: workState,
+      platform_left: isLeftUnconfirmed(workState ?? undefined, pl?.left_date ?? null),
       candidate_name: app?.full_name ?? "",
       job_title: r.job_id ? (jobs.get(r.job_id) ?? "") : "",
       bank_changed_recent: r.referrer_id ? bankChangedRecent(banks.get(r.referrer_id)?.bank_changed_at ?? null, nowMs) : false,
@@ -363,17 +387,23 @@ async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActo
       attention_reason: attention ? "offer_changed" : null,
       is_self: isSelfPayout(
         r,
-        { referrerHrUserId: r.referrer_id ? (banks.get(r.referrer_id)?.hr_user_id ?? null) : null, referredBy: app?.referred_by ?? null },
+        { referrerHrUserId: refHrUserId, referredBy: app?.referred_by ?? null },
         actor,
       ),
     };
   });
 }
 
-export async function loadAllPayoutViews(today: string, actor: PayoutActor): Promise<PayoutView[]> {
+export async function loadAllPayoutViews(
+  today: string,
+  actor: PayoutActor,
+  askPlatform: (appIds: string[]) => Promise<Map<string, WorkState>>,
+): Promise<PayoutView[]> {
   const { data, error } = await getSupabaseAdmin().from("referral_payouts").select(PAYOUT_COLUMNS).order("due_date", { ascending: true, nullsFirst: false });
   if (error) throw new Error(`loadAllPayoutViews: ${error.message}`);
-  return toPayoutViews((data ?? []) as PayoutRow[], today, actor);
+  const rows = (data ?? []) as PayoutRow[];
+  const open = rows.filter((p) => p.status !== "paid" && p.status !== "cancelled").map((p) => p.application_id);
+  return toPayoutViews(rows, today, actor, await askPlatform(open));
 }
 
 export async function loadPayoutRow(id: string): Promise<PayoutRow | null> {
@@ -382,8 +412,8 @@ export async function loadPayoutRow(id: string): Promise<PayoutRow | null> {
   return (data as PayoutRow | null) ?? null;
 }
 
-export async function toPayoutView(row: PayoutRow, today: string, actor: PayoutActor): Promise<PayoutView> {
-  return (await toPayoutViews([row], today, actor))[0];
+export async function toPayoutView(row: PayoutRow, today: string, actor: PayoutActor, work?: Map<string, WorkState>): Promise<PayoutView> {
+  return (await toPayoutViews([row], today, actor, work))[0];
 }
 
 /** Hồ sơ đang có cờ "cần Sếp/Kế toán xử lý tay" (banner tab Hoa hồng). */
@@ -417,6 +447,7 @@ export function payoutsLite(rows: PayoutRow[]): PayoutLite[] {
   return rows.map((p) => ({
     id: p.id,
     milestone_months: p.milestone_months,
+    milestone_days: p.milestone_days,
     status: p.status,
     due_date: p.due_date,
     rule_key: p.rule_key,
@@ -439,8 +470,11 @@ export async function reapplyLeaveCancel(appId: string): Promise<void> {
  * ghi placement (null = bỏ ngày, không còn "đã chốt") → dời hạn các khoản còn mở theo ngày mới
  * (trạng thái theo hạn mới, xoá dấu đã nhắc) → áp lại huỷ mốc sau ngày nghỉ nếu có.
  */
-export async function applyStartDateChange(appId: string, date: string | null): Promise<void> {
-  await savePlacement(appId, { start_date: date, start_confirmed: date !== null });
+export async function applyStartDateChange(appId: string, date: string | null, by: string): Promise<void> {
+  // Ngày đi làm quyết định hạn trả → ghi lại ai đổi (Sếp thấy khi chốt thưởng HR).
+  const before = (await effectiveStartDate(appId)).date;
+  const entry = before === date ? undefined : { at: new Date().toISOString(), by, field: "start_date", old: before, new: date };
+  await savePlacement(appId, { start_date: date, start_confirmed: date !== null }, entry);
   const start = await effectiveStartDate(appId);
   const rows = await loadPayouts(appId);
   const today = vnDateKey(new Date());

@@ -6,7 +6,8 @@ import { effectivePermissions, HR_ROLES } from "./hr-permissions.ts";
 import type { RecipientStaff } from "./hr-notify-recipients.ts";
 import {
   DEFAULT_RULES,
-  checkPayoutAction,
+  checkPayoutAction as guardPayoutAction,
+  type PayoutGuard,
   parsePayoutAction,
   parseReferrerInput,
   type ReferrerInput,
@@ -45,6 +46,12 @@ import {
   SELF_PAYOUT_MSG,
   type CommissionRule,
 } from "./referral-commission.ts";
+
+/** Người thao tác bình thường: không phải Sếp, không phải khoản của mình, không dính cờ chặn nào. */
+const checkPayoutAction = (
+  perms: Parameters<typeof guardPayoutAction>[0], p: Parameters<typeof guardPayoutAction>[1], a: Parameters<typeof guardPayoutAction>[2],
+  today: string, accepted: boolean, actor: Partial<PayoutGuard> = {},
+) => guardPayoutAction(perms, p, a, today, accepted, { boss: false, self: false, hrBeneficiary: false, platformLeft: false, ...actor });
 
 test("addMonthsClamped: kẹp cuối tháng, nhuận, qua năm", () => {
   assert.equal(addMonthsClamped("2026-01-31", 1), "2026-02-28");
@@ -355,6 +362,16 @@ const nst: RecipientStaff[] = [
   { id: "u-thao", role: "accountant", disabled: false, discord_user_id: "2" }, { id: "u-toan", role: "boss", disabled: false, discord_user_id: "3" },
   { id: "u-lead", role: "leader", disabled: false, discord_user_id: "4" }];
 const nperms = new Map(HR_ROLES.map((r) => [r, effectivePermissions(r, [])]));
+test("referralNotifyTargets: thưởng HR tới hạn / chờ chốt → chỉ Sếp, kể cả khi HR là người phụ trách", () => {
+  const bosses = nst.filter((u) => u.role === "boss" && !u.disabled).map((u) => u.id);
+  const hr = nst.find((u) => u.role === "hr")!.id;
+  assert.ok(bosses.length > 0);
+  for (const event of ["hr_due", "hr_cases"] as const) {
+    assert.deepEqual(referralNotifyTargets({ event, staff: nst, perms: nperms, assigneeId: hr, defaultAssigneeId: hr }), bosses);
+  }
+  const due = { staff: nst, perms: nperms, assigneeId: null, defaultAssigneeId: null };
+  assert.deepEqual(referralNotifyTargets({ event: "left", ...due }), referralNotifyTargets({ event: "due", ...due }));
+});
 test("referralNotifyTargets", () => {
   const t = (o: Partial<Parameters<typeof referralNotifyTargets>[0]> & { event: "due" | "approved" }) =>
     referralNotifyTargets({ staff: nst, perms: nperms, assigneeId: null, defaultAssigneeId: null, ...o });
@@ -422,7 +439,7 @@ test("parseReferrerInput: gắn tài khoản / mức riêng chỉ Sếp (403), s
   assert.equal((parseReferrerInput({ name: "Mới", kind: "external", ref_codes: ["moi"], rule: own }, ctx) as { status: number }).status, 403);
   assert.equal((parseReferrerInput({ name: "Mới", kind: "external", ref_codes: ["moi"] }, ctx) as ReferrerInput).name, "Mới");
   // Sửa: giữ nguyên hr_user_id + mức riêng (kể cả lịch khác thứ tự) → được; đổi → 403
-  const prev = { hr_user_id: "u-phuong", rule: own };
+  const prev = { hr_user_id: "u-phuong", rule: own, active: true };
   const edit = { staff, referrers: refs, selfId: "r-ph", actorIsBoss: false, previous: prev };
   assert.equal((parseReferrerInput({ name: "Phương 2", hr_user_id: "u-phuong", rule: own }, edit) as ReferrerInput).name, "Phương 2");
   assert.equal((parseReferrerInput({ name: "Phương", hr_user_id: null, ref_codes: ["phuong-x"], rule: own }, edit) as { status: number }).status, 403);

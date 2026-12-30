@@ -18,7 +18,7 @@ import {
 import { effectivePermissions, HR_ROLES, type HrRole, type PermissionKey } from "@/lib/hr-permissions";
 import type { ScopeInput } from "@/lib/hr-scope";
 import { offerApprovalRecipients } from "@/lib/offer-letter-approval";
-import { referralNotifyTargets, type AmountIssue } from "@/lib/referral-commission";
+import { referralNotifyTargets, type AmountIssue, type ReferralNotifyEvent } from "@/lib/referral-commission";
 import { DEFAULT_ASSIGNEE_KEY } from "@/lib/hr-ref-codes";
 import { escapeDiscordText } from "@/lib/offer-response";
 
@@ -469,18 +469,19 @@ export async function notifyOfferApproval(i: {
 
 /**
  * Nhắc hoa hồng giới thiệu (Discord + push trực tiếp, không xét push.receive). KHÔNG có số tiền, KHÔNG @everyone.
- * due → người phụ trách/mặc định/HR (kênh HR); approved → Kế toán (kênh offer nếu có, không thì HR).
+ * due, left → người phụ trách/mặc định/HR (kênh HR); approved → Kế toán (kênh offer nếu có, không thì HR);
+ * hr_due, hr_cases → Sếp (cùng kênh với approved, không nhắc HR về tiền của HR).
  * Không ai có Discord ID → tin thường không tag. Lỗi chỉ log. Trả true nếu ít nhất 1 kênh gửi được.
  */
 export async function notifyReferralPayouts(
-  event: "due" | "approved",
+  event: ReferralNotifyEvent,
   rows: { application_id: string; candidate_name: string; assignee_user_id: string | null; amount_issue: AmountIssue | null }[],
 ): Promise<boolean> {
   if (!rows.length) return false;
   try {
     const staffCtx = await loadNotifyStaff();
     let defaultAssigneeId: string | null = null;
-    if (event === "due") {
+    if (event === "due" || event === "left") {
       const { data } = await getSupabaseAdmin().from("app_settings").select("value").eq("key", DEFAULT_ASSIGNEE_KEY).maybeSingle();
       defaultAssigneeId = typeof data?.value === "string" && data.value ? data.value : null;
     }
@@ -504,9 +505,15 @@ export async function notifyReferralPayouts(
     if (event === "due") {
       content = `💰 ${n} khoản hoa hồng đến hạn — xác nhận UV còn làm: ${names} · /hr › Hoa hồng${noRule ? ` · ${noRule} khoản chưa đặt mức` : ""}`;
       title = `💰 ${n} khoản hoa hồng đến hạn`;
+    } else if (event === "left") {
+      title = `⚠️ ${n} người đã nghỉ trên Platform, chưa có ngày nghỉ`;
+      content = `${title}: ${names} · nhập "Ngày nghỉ việc" ở hồ sơ để chốt hoa hồng`;
     } else {
-      content = `💸 ${n} khoản hoa hồng chờ chuyển khoản: ${names}`;
-      title = `💸 ${n} khoản hoa hồng chờ chuyển khoản`;
+      title =
+        event === "approved" ? `💸 ${n} khoản hoa hồng chờ chuyển khoản`
+        : event === "hr_due" ? `💰 ${n} đợt thưởng HR đến hạn, chờ Sếp duyệt`
+        : `📝 ${n} ca thưởng HR chờ Sếp chốt`;
+      content = event === "approved" ? `${title}: ${names}` : `${title}: ${names} · /hr › Hoa hồng`;
       if (process.env.DISCORD_WEBHOOK_OFFER) channel = "offer";
     }
     const { tag, allowed_mentions } = discordTagFor({ userIds: ids, everyone: false }, staffCtx?.staff ?? []);

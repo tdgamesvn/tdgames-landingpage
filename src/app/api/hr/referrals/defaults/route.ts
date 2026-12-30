@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireHrUser } from "@/lib/hr-session";
+import { logRuleChanges } from "@/lib/hr-bonus-store";
+import { loadReferralBasics } from "@/lib/referral-store";
 import { REFERRAL_DEFAULTS_KEY, parseRule, type CommissionRule } from "@/lib/referral-commission";
 
 export const runtime = "nodejs";
@@ -21,10 +23,20 @@ export async function PUT(req: Request) {
     if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });
     out[k] = r;
   }
-  const { error } = await getSupabaseAdmin()
-    .from("app_settings")
-    // app_settings.value là TEXT → lưu chuỗi JSON (đọc lại bằng parseDefaultRules).
-    .upsert({ key: REFERRAL_DEFAULTS_KEY, value: JSON.stringify(out), updated_at: new Date().toISOString() }, { onConflict: "key" });
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ defaults: out });
+  try {
+    const { defaults: old } = await loadReferralBasics();
+    const { error } = await getSupabaseAdmin()
+      .from("app_settings")
+      // app_settings.value là TEXT → lưu chuỗi JSON (đọc lại bằng parseDefaultRules).
+      .upsert({ key: REFERRAL_DEFAULTS_KEY, value: JSON.stringify(out), updated_at: new Date().toISOString() }, { onConflict: "key" });
+    if (error) throw new Error(error.message);
+    await logRuleChanges(
+      (["internal", "external"] as const).map((kind) => ({ scope: "default", kind, old: old[kind], new: out[kind] })),
+      { id: auth.ctx.user.id, name: auth.ctx.user.displayName },
+    );
+    return NextResponse.json({ defaults: out });
+  } catch (e) {
+    console.error("[referrals] defaults PUT", e);
+    return NextResponse.json({ error: "Không lưu được mức mặc định" }, { status: 500 });
+  }
 }

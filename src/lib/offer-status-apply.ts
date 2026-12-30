@@ -2,6 +2,7 @@
 // Hoa hồng giới thiệu: nhận offer → sinh khoản; offer không còn "Đã nhận" → huỷ khoản chưa trả.
 // Lỗi chỉ ghi log — không làm hỏng việc đổi kết quả offer.
 import { autoCancelIds, offerTransition } from "@/lib/referral-commission";
+import { clearHrBonusDecision } from "@/lib/hr-bonus-store";
 import { loadPayouts, setPayoutStatus, syncApplicationPayouts } from "@/lib/referral-store";
 
 export async function applyOfferSideEffects(appId: string, oldStatus: string | null, newStatus: string | null): Promise<void> {
@@ -13,6 +14,8 @@ export async function applyOfferSideEffects(appId: string, oldStatus: string | n
     } else if (transition === "cancel") {
       const ids = autoCancelIds(await loadPayouts(appId));
       await setPayoutStatus(ids, "cancelled", "Offer không còn ở Đã nhận");
+      // Nhận lại offer thì Sếp chốt lại, không tự sinh lại thưởng HR.
+      await clearHrBonusDecision(appId, "Offer không còn ở Đã nhận", "Hệ thống");
     }
   } catch (e) {
     console.error("[referral] không cập nhật được khoản hoa hồng", appId, e);

@@ -460,6 +460,9 @@ export function isSelfPayout(
   return resolveRefOwner(extra.referredBy, [actor]) !== null;
 }
 
+/** Mọi cờ đều bắt buộc: quên truyền một cờ chặn thì không biên dịch được. */
+export type PayoutGuard = { boss: boolean; self: boolean; hrBeneficiary: boolean; platformLeft: boolean };
+
 /**
  * Lỗi nếu người có quyền `perms` không được làm `a` trên khoản `p`; null = được.
  * code "forbidden" → 403 (thiếu quyền), "state" → 400 (sai trạng thái).
@@ -474,7 +477,7 @@ export function checkPayoutAction(
   a: PayoutAction,
   today: string,
   offerAccepted: boolean,
-  actor: { boss: boolean; self: boolean; hrBeneficiary?: boolean; platformLeft?: boolean } = { boss: false, self: false },
+  actor: PayoutGuard,
 ): PayoutDenied | null {
   const forbidden = (message: string): PayoutDenied => ({ code: "forbidden", message });
   const state = (message: string): PayoutDenied => ({ code: "state", message });
@@ -584,7 +587,7 @@ export function parseReferrerInput(
     referrers: ReferrerLite[];
     selfId: string | null;
     actorIsBoss: boolean;
-    previous?: { hr_user_id: string | null; rule: unknown; active?: boolean } | null;
+    previous?: { hr_user_id: string | null; rule: unknown; active: boolean } | null;
   },
 ): ReferrerInput | { error: string; status: 400 | 403 | 409 } {
   const bad = (error: string, status: 400 | 403 | 409 = 400) => ({ error, status });
@@ -635,7 +638,7 @@ export function parseReferrerInput(
     const prevRule = prevParsed && !("error" in prevParsed) ? prevParsed : null;
     if (hrUserId !== prevHr || ruleKey(rule) !== ruleKey(prevRule)) return bad(REFERRER_BOSS_ONLY_MSG, 403);
     // Bật lại người giới thiệu đang gắn tài khoản /hr = cho tài khoản đó hưởng tiền → chỉ Sếp.
-    if (hrUserId !== null && ctx.previous?.active === false && v.active !== false) return bad(REFERRER_BOSS_ONLY_MSG, 403);
+    if (hrUserId !== null && ctx.previous && !ctx.previous.active && v.active !== false) return bad(REFERRER_BOSS_ONLY_MSG, 403);
   }
   return {
     name,
@@ -720,8 +723,11 @@ export function parseAppReferralPatch(
 }
 
 /** Ai nhận nhắc hoa hồng: due → người phụ trách (nếu có referrals.manage) → mặc định → mọi HR → Sếp; approved → Kế toán (referrals.pay) → Sếp. */
+/** due: khoản giới thiệu tới hạn · hr_due: thưởng HR tới hạn · hr_cases: ca chờ Sếp chốt · left: Platform báo nghỉ, thiếu ngày nghỉ. */
+export type ReferralNotifyEvent = "due" | "approved" | "hr_due" | "hr_cases" | "left";
+
 export function referralNotifyTargets(i: {
-  event: "due" | "approved";
+  event: ReferralNotifyEvent;
   staff: RecipientStaff[];
   perms: Map<HrRole, Set<PermissionKey>>;
   assigneeId: string | null;
@@ -734,6 +740,7 @@ export function referralNotifyTargets(i: {
     const acc = live.filter((u) => u.role === "accountant" && can(u, "referrals.pay")).map((u) => u.id);
     return acc.length ? acc : boss();
   }
+  if (i.event === "hr_due" || i.event === "hr_cases") return boss(); // tiền của HR: nhắc Sếp, không nhắc HR
   for (const id of [i.assigneeId, i.defaultAssigneeId]) {
     const u = id ? live.find((x) => x.id === id) : undefined;
     if (u && can(u, "referrals.manage")) return [u.id];

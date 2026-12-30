@@ -32,7 +32,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       referrers,
       selfId: id,
       actorIsBoss: auth.ctx.role === "boss", // gắn tài khoản /hr và mức riêng: chỉ Sếp
-      previous: { hr_user_id: old.hr_user_id ?? null, rule: old.rule },
+      previous: { hr_user_id: old.hr_user_id ?? null, rule: old.rule, active: old.active !== false },
     });
     if ("error" in input) return NextResponse.json({ error: input.error }, { status: input.status });
     const nowIso = new Date().toISOString();

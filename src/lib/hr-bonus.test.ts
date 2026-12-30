@@ -73,7 +73,7 @@ test("isPendingHrCase: đủ cả bốn điều kiện và chưa chốt", () => 
 test("duyệt khoản của HR: chỉ Sếp, kể cả HR khác hay HR gắn referrer", () => {
   const hr = effectivePermissions("hr", []);
   const p = { status: "due" as const, due_date: "2027-01-03", amount: 500_000 };
-  const go = (boss: boolean) => checkPayoutAction(boss ? effectivePermissions("boss", []) : hr, p, { action: "approve" }, "2027-01-03", true, { boss, self: false, hrBeneficiary: true });
+  const go = (boss: boolean) => checkPayoutAction(boss ? effectivePermissions("boss", []) : hr, p, { action: "approve" }, "2027-01-03", true, { boss, self: false, hrBeneficiary: true, platformLeft: false });
   assert.deepEqual(go(false), { code: "forbidden", message: HR_BOSS_ONLY_MSG });
   assert.equal(go(true), null);
   assert.equal(isHrBeneficiary({ beneficiary_kind: "hr", hr_user_id: null }, null, staff), true);
@@ -84,7 +84,7 @@ test("duyệt khoản của HR: chỉ Sếp, kể cả HR khác hay HR gắn ref
 
 test("Platform báo nghỉ mà chưa có ngày nghỉ: chặn duyệt và trả, kể cả Sếp; vẫn huỷ được", () => {
   const all = effectivePermissions("boss", []);
-  const actor = { boss: true, self: false, platformLeft: true };
+  const actor = { boss: true, self: false, hrBeneficiary: false, platformLeft: true };
   const due = { status: "due" as const, due_date: "2027-01-03", amount: 1 };
   assert.equal(checkPayoutAction(all, due, { action: "approve" }, "2027-01-03", true, actor)?.message, PLATFORM_LEFT_MSG);
   assert.equal(checkPayoutAction(all, { ...due, status: "approved" }, { action: "pay", paid_date: "2027-01-03" }, "2027-01-03", true, actor)?.message, PLATFORM_LEFT_MSG);
