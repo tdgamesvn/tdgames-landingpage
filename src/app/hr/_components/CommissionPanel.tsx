@@ -1,14 +1,18 @@
 "use client";
 
-// Tab "Hoa hồng" (khoản / người giới thiệu / cài đặt) + khối chèn vào form job và khối Offer của hồ sơ.
-// Khoản → CommissionPayouts, người giới thiệu → CommissionReferrers, dùng chung → CommissionShared.
+// Tab "Hoa hồng" (khoản / người giới thiệu / cài đặt) + khối chèn vào khối Offer của hồ sơ.
+// Khoản → CommissionPayouts, thưởng HR + lịch sử → CommissionHrBonus, mức theo job → CommissionJobRules, người giới thiệu → CommissionReferrers, dùng chung → CommissionShared.
 
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_RULES, type CommissionRule, type DefaultRules } from "@/lib/referral-commission";
 import { formatVnd } from "@/lib/offer-letter";
 import { hrFetch, useHrSession } from "./HrSession";
 import CommissionPayouts from "./CommissionPayouts";
+import type { HrBonusConfig } from "@/lib/hr-bonus";
+import type { HrCase, JobRuleRow, RuleHistoryRow } from "@/lib/hr-bonus-store";
 import CommissionReferrers from "./CommissionReferrers";
+import { HrBonusSettings, HrCases, RuleHistory } from "./CommissionHrBonus";
+import { JobRulesTable } from "./CommissionJobRules";
 import { RuleEditor, callJson, inputCls, kindText, warnCls, type NeedsManualItem, type PayoutView, type ReferrerView } from "./CommissionShared";
 
 export { RuleEditor };
@@ -20,6 +24,10 @@ type Overview = {
   unknownCodes: { code: string; count: number }[];
   defaults: DefaultRules;
   manual: NeedsManualItem[];
+  hrBonus: HrBonusConfig;
+  cases: { pending: HrCase[]; decided: HrCase[] };
+  jobRules: JobRuleRow[];
+  ruleHistory: RuleHistoryRow[];
 };
 type Section = "payouts" | "referrers" | "settings";
 
@@ -55,7 +63,7 @@ export default function CommissionPanel() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold text-white">Hoa hồng giới thiệu</h2>
+        <h2 className="text-lg font-bold text-white">Hoa hồng & Thưởng tuyển dụng</h2>
         <div className="hr-segmented" role="group" aria-label="Mục hoa hồng">
           {tabs.map(([k, label]) => (
             <button key={k} type="button" aria-pressed={section === k} onClick={() => setSection(k)}>{label}</button>
@@ -76,9 +84,17 @@ export default function CommissionPanel() {
           <div className="mt-0.5 text-[11px] text-amber-200/80">{data.manual[0].reason ?? "Đã có khoản duyệt/đã trả khác quy tắc hiện tại — chưa sinh các mốc còn lại"}</div>
         </div>
       )}
+      {data && section === "payouts" && <HrCases config={data.hrBonus} cases={data.cases} onReload={load} />}
       {data && section === "payouts" && <CommissionPayouts payouts={data.payouts} referrers={data.referrers} today={data.today} onPayout={onPayoutAndReload} />}
       {data && section === "referrers" && <CommissionReferrers referrers={data.referrers} unknownCodes={data.unknownCodes} onReload={load} />}
-      {data && section === "settings" && can("referrals.view") && <DefaultsSettings defaults={data.defaults} onSaved={(d) => setData((x) => (x ? { ...x, defaults: d } : x))} />}
+      {data && section === "settings" && can("referrals.view") && (
+        <>
+          <DefaultsSettings defaults={data.defaults} onSaved={(d) => { setData((x) => (x ? { ...x, defaults: d } : x)); void load(); }} />
+          <HrBonusSettings config={data.hrBonus} onReload={load} />
+          <JobRulesTable rows={data.jobRules} onReload={load} />
+          <RuleHistory rows={data.ruleHistory} jobs={data.jobRules} />
+        </>
+      )}
     </div>
   );
 }
@@ -126,78 +142,6 @@ function DefaultsSettings({ defaults, onSaved }: { defaults: DefaultRules; onSav
   );
 }
 
-/** Quy tắc hoa hồng riêng của job (form job). null khi không có quyền xem. */
-export function JobRulesFields({ jobId }: { jobId: string | null }) {
-  const { can } = useHrSession();
-  const canView = can("referrals.view");
-  const canManage = can("referrals.manage");
-  const [rules, setRules] = useState<{ internal: CommissionRule | null; external: CommissionRule | null } | null>(null);
-  const [draft, setDraft] = useState<{ internal: CommissionRule | null; external: CommissionRule | null } | null>(null);
-  const [invalid, setInvalid] = useState<{ internal: string | null; external: string | null }>({ internal: null, external: null });
-  const [err, setErr] = useState("");
-  const [ok, setOk] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!canView || !jobId) return;
-    let alive = true;
-    void callJson(hrFetch, `/api/hr/referrals/job-rules/${jobId}`, "GET").then((r) => {
-      if (!alive) return;
-      if (!r.ok) return setErr(r.error);
-      const v = { internal: (r.data.internal as CommissionRule | null) ?? null, external: (r.data.external as CommissionRule | null) ?? null };
-      setRules(v);
-      setDraft(v);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [canView, jobId]);
-
-  if (!canView) return null;
-
-  async function save() {
-    if (!jobId || !draft) return;
-    setBusy(true);
-    setErr("");
-    setOk(false);
-    const r = await callJson(hrFetch, `/api/hr/referrals/job-rules/${jobId}`, "PUT", { internal: draft.internal, external: draft.external });
-    setBusy(false);
-    if (!r.ok) return setErr(r.error);
-    setOk(true);
-  }
-
-  return (
-    <div className="space-y-3 border-t border-white/10 pt-4">
-      <h4 className="text-[11px] font-bold uppercase tracking-wider text-white/40">Hoa hồng giới thiệu của job</h4>
-      {!jobId ? (
-        <p className="text-[12px] text-white/50">Lưu job trước rồi đặt mức hoa hồng.</p>
-      ) : !rules || !draft ? (
-        <p className="text-[12px] text-white/50">{err || "Đang tải…"}</p>
-      ) : (
-        <>
-          <div>
-            <p className="mb-1 text-[12px] font-semibold text-white/70">Nội bộ</p>
-            <RuleEditor value={rules.internal} allowEmpty emptyLabel="dùng mặc định công ty" disabled={!canManage} onChange={(v) => { setOk(false); setDraft((d) => d && { ...d, internal: v }); }} onInvalid={(m) => setInvalid((x) => ({ ...x, internal: m }))} />
-          </div>
-          <div>
-            <p className="mb-1 text-[12px] font-semibold text-white/70">Freelancer / headhunter</p>
-            <RuleEditor value={rules.external} allowEmpty emptyLabel="dùng mặc định công ty" disabled={!canManage} onChange={(v) => { setOk(false); setDraft((d) => d && { ...d, external: v }); }} onInvalid={(m) => setInvalid((x) => ({ ...x, external: m }))} />
-          </div>
-          {canManage && (
-            <div className="flex items-center gap-3">
-              <button type="button" disabled={busy || !!invalid.internal || !!invalid.external} className="hr-secondary-btn" onClick={() => void save()}>
-                {busy ? "Đang lưu…" : "Lưu mức hoa hồng"}
-              </button>
-              {ok && <span className="text-[12px] text-emerald-400">Đã lưu</span>}
-            </div>
-          )}
-          {err && <p role="alert" className="text-[12px] text-red-400">{err}</p>}
-        </>
-      )}
-    </div>
-  );
-}
-
 /** Ô ngày chỉ ghi khi bấm "Lưu": đủ YYYY-MM-DD, năm ≥ 2020 (hoặc rỗng để xoá). */
 function DateField(p: {
   label: string;
@@ -236,6 +180,8 @@ function DateField(p: {
 type AppReferral = {
   referred_by: string | null;
   beneficiary: { name: string; kind: "internal" | "external" | null } | null;
+  /** Hồ sơ vào qua link của HR + quyết định thưởng của Sếp. */
+  hr: { name: string | null; decision: "bonus" | "none" | null; reason: string } | null;
   payoutCount: number;
   start: { date: string | null; confirmed: boolean };
   left_date: string | null;
@@ -298,7 +244,9 @@ export function ReferralOfferBlock({
       if (st) onStartDateChange?.(st.date, st.confirmed);
     }
     // needsManual: cờ đã lưu trên hồ sơ → hiện ở khung cảnh báo bên dưới, không báo "thành công".
-    if (r.data.needsManual !== true && okText) setNote(okText);
+    const skipped = (r.data.sync as { skipped?: string | null } | null)?.skipped;
+    if (body.recalc && skipped) setNote(skipped === "not_commissionable" ? "Hồ sơ chưa nhận offer hoặc là freelancer, không có khoản để tính." : "Không có hoa hồng giới thiệu để tính lại. Thưởng HR do Sếp chốt ở tab Hoa hồng.");
+    else if (r.data.needsManual !== true && okText) setNote(okText);
   }
 
 
@@ -313,6 +261,13 @@ export function ReferralOfferBlock({
             Người giới thiệu: {v.beneficiary ? <strong className="text-white/90">{v.beneficiary.name} ({kindText(v.beneficiary.kind)})</strong> : <span className="text-white/45">không có</span>}
             {" · "}Hoa hồng: {v.payoutCount > 0 ? `${v.payoutCount} mốc` : "không có"}
           </p>
+          {v.hr && (
+            <p className="text-[13px] text-white/70">
+              Nguồn: link của HR <strong className="text-white/90">{v.hr.name ?? "—"}</strong>
+              {" · "}
+              {v.hr.decision === "bonus" ? "Sếp đã chốt thưởng" : v.hr.decision === "none" ? `Không thưởng: ${v.hr.reason}` : "chưa chốt thưởng"}
+            </p>
+          )}
           {v.referred_by && <p className="text-[12px] text-white/45">Mã ref trên hồ sơ: <code>{v.referred_by}</code></p>}
           <DateField
             key={`s-${v.start.date}`}

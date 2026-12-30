@@ -3,8 +3,10 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireHrUser } from "@/lib/hr-session";
 import { vnDateKey } from "@/lib/interview-schedule";
 import { checkPayoutAction, isSelfPayout, parsePayoutAction, statusAfterPayoutEdit } from "@/lib/referral-commission";
+import { isHrBeneficiary, isLeftUnconfirmed } from "@/lib/hr-bonus";
+import { loadWorkStates } from "@/lib/platform-work-status";
 import { notifyReferralPayouts } from "@/lib/hr-notify";
-import { loadPayoutActor, loadPayoutRow, toPayoutView } from "@/lib/referral-store";
+import { loadPayoutActor, loadPayoutRow, loadPlacement, toPayoutView } from "@/lib/referral-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +15,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * Duyệt / huỷ / đã chuyển khoản / sửa 1 khoản. Quyền theo từng thao tác (checkPayoutAction).
+ * Khoản của tài khoản HR: chỉ Sếp duyệt. Platform báo đã nghỉ mà chưa có ngày nghỉ: không duyệt/trả được.
  * Không phải Sếp: không duyệt/sửa/trả khoản của chính mình; sửa số tiền khoản đã duyệt → về "Chờ xác nhận".
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -45,8 +48,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       referrerHrUserId = (ref?.hr_user_id as string | null) ?? null;
     }
     const self = isSelfPayout(row, { referrerHrUserId, referredBy: (app?.referred_by as string | null) ?? null }, actor);
-    const denied = checkPayoutAction(ctx.perms, row, action, today, app?.offer_status === "accepted", { boss, self });
+    const { data: staff, error: staffErr } = await getSupabaseAdmin().from("hr_users").select("id, role");
+    if (staffErr) throw new Error(staffErr.message);
+    const hrBeneficiary = isHrBeneficiary(row, referrerHrUserId, staff ?? []);
+    // Hỏi Platform ngay lúc duyệt / trả, không tin trạng thái đang hiện trên màn hình.
+    const asks = action.action === "approve" || action.action === "pay";
+    const [work, placement] = asks ? await Promise.all([loadWorkStates([row.application_id]), loadPlacement(row.application_id)]) : [undefined, null];
+    const platformLeft = isLeftUnconfirmed(work?.get(row.application_id), placement?.left_date ?? null, today);
+    const denied = checkPayoutAction(ctx.perms, row, action, today, app?.offer_status === "accepted", { boss, self, hrBeneficiary, platformLeft });
     if (denied) return NextResponse.json({ error: denied.message }, { status: denied.code === "forbidden" ? 403 : 400 });
+    if (action.action === "approve" && action.amount !== undefined && action.amount !== row.amount) {
+      return NextResponse.json({ error: "Số tiền vừa được sửa — tải lại trang rồi duyệt lại" }, { status: 409 });
+    }
 
     const now = new Date().toISOString();
     const by = ctx.user.displayName;
@@ -59,7 +72,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         patch = { status: "paid", paid_by: by, paid_date: action.paid_date };
         break;
       case "cancel":
-        patch = { status: "cancelled", cancel_reason: action.reason };
+        patch = {
+          status: "cancelled",
+          cancel_reason: action.reason,
+          edits: [...(Array.isArray(row.edits) ? row.edits : []), { at: now, by, by_user_id: ctx.user.id, field: "status", old: row.status, new: "cancelled" }],
+        };
         break;
       case "edit": {
         patch = {};
@@ -105,12 +122,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       }
     }
 
-    const { data, error } = await getSupabaseAdmin()
-      .from("referral_payouts")
-      .update(patch)
-      .eq("id", id)
-      .eq("status", row.status)
-      .select("id");
+    let update = getSupabaseAdmin().from("referral_payouts").update(patch).eq("id", id).eq("status", row.status);
+    if (action.action === "approve") update = update.eq("amount", row.amount as number); // duyệt đúng số tiền đã kiểm
+    const { data, error } = await update.select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) return NextResponse.json({ error: "Khoản vừa được người khác cập nhật" }, { status: 409 });
 
@@ -131,7 +145,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     const fresh = await loadPayoutRow(id);
     if (!fresh) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return NextResponse.json({ payout: await toPayoutView(fresh, today, actor) });
+    return NextResponse.json({ payout: await toPayoutView(fresh, today, actor, work) });
   } catch (e) {
     console.error("[referrals] payouts PATCH", id, e);
     return NextResponse.json({ error: "Không cập nhật được khoản hoa hồng" }, { status: 500 });

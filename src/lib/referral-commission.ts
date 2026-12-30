@@ -7,9 +7,12 @@ import type { RecipientStaff } from "./hr-notify-recipients.ts";
 import { isValidDate } from "./offer-letter.ts";
 
 export type CommissionKind = "internal" | "external";
+/** Loại trên dòng khoản: thêm "hr" = thưởng tuyển dụng HR (sếp chốt từng ca, xem hr-bonus.ts). */
+export type PayoutKind = CommissionKind | "hr";
 export type PayoutStatus = "upcoming" | "due" | "approved" | "paid" | "cancelled";
 export type AmountIssue = "no_rule" | "no_salary";
-export type ScheduleStep = { months: number; percent: number };
+/** Mốc trả: đủ N tháng, hoặc đủ N ngày (có `days`, khi đó months = 0). Khoá `days` chỉ có ở mốc theo ngày → rule_key cũ không đổi. */
+export type ScheduleStep = { months: number; percent: number; days?: number };
 export type CommissionAmount = { type: "fixed"; vnd: number } | { type: "salary_multiple"; multiple: number };
 export type CommissionRule = { amount: CommissionAmount; schedule: ScheduleStep[] };
 export type DefaultRules = Record<CommissionKind, CommissionRule | null>;
@@ -29,6 +32,16 @@ const MAX_VND = 1_000_000_000;
 const MAX_MULTIPLE = 12;
 const MAX_STEPS = 6;
 const MAX_MONTHS = 36;
+const MAX_DAYS = 365;
+
+/** Khoá mốc (chống sinh trùng): "m1" = 1 tháng, "d15" = 15 ngày. */
+function stepKey(months: number, days?: number | null): string {
+  return days != null ? `d${days}` : `m${months}`;
+}
+/** Thứ tự mốc khi trộn ngày và tháng. */
+function stepRank(s: ScheduleStep): number {
+  return s.days ?? s.months * 30.4375;
+}
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -59,19 +72,27 @@ export function parseRule(v: unknown): CommissionRule | { error: string } {
     return { error: `Lịch trả phải có từ 1 đến ${MAX_STEPS} mốc` };
   }
   const schedule: ScheduleStep[] = [];
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   let total = 0;
   for (const s of v.schedule as unknown[]) {
-    if (!isRecord(s) || typeof s.months !== "number" || typeof s.percent !== "number") return { error: "Mốc trả không hợp lệ" };
-    if (!Number.isInteger(s.months) || s.months < 0 || s.months > MAX_MONTHS) return { error: `Số tháng của mốc phải là số nguyên từ 0 đến ${MAX_MONTHS}` };
+    if (!isRecord(s) || typeof s.percent !== "number") return { error: "Mốc trả không hợp lệ" };
+    const byDays = s.days !== undefined && s.days !== null;
+    if (byDays) {
+      if (typeof s.days !== "number" || !Number.isInteger(s.days) || s.days < 1 || s.days > MAX_DAYS) {
+        return { error: `Số ngày của mốc phải là số nguyên từ 1 đến ${MAX_DAYS}` };
+      }
+    } else if (typeof s.months !== "number") return { error: "Mốc trả không hợp lệ" };
+    else if (!Number.isInteger(s.months) || s.months < 0 || s.months > MAX_MONTHS) return { error: `Số tháng của mốc phải là số nguyên từ 0 đến ${MAX_MONTHS}` };
     if (!Number.isInteger(s.percent) || s.percent < 1 || s.percent > 100) return { error: "Phần trăm mỗi mốc phải là số nguyên từ 1 đến 100" };
-    if (seen.has(s.months)) return { error: "Hai mốc không được trùng số tháng" };
-    seen.add(s.months);
+    const step: ScheduleStep = byDays ? { months: 0, percent: s.percent, days: s.days as number } : { months: s.months as number, percent: s.percent };
+    const key = stepKey(step.months, step.days);
+    if (seen.has(key)) return { error: byDays ? "Hai mốc không được trùng số ngày" : "Hai mốc không được trùng số tháng" };
+    seen.add(key);
     total += s.percent;
-    schedule.push({ months: s.months, percent: s.percent });
+    schedule.push(step);
   }
   if (total !== 100) return { error: "Tổng phần trăm phải bằng 100" };
-  schedule.sort((x, y) => x.months - y.months);
+  schedule.sort((x, y) => stepRank(x) - stepRank(y));
   return { amount, schedule };
 }
 
@@ -115,18 +136,31 @@ export function addMonthsClamped(ymd: string, n: number): string | null {
   return `${String(y).padStart(4, "0")}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
 }
 
+/** Cộng n ngày vào YYYY-MM-DD (lịch thuần, không lệch múi giờ). Ngày sai → null. */
+export function addDays(ymd: string, n: number): string | null {
+  if (addMonthsClamped(ymd, 0) === null) return null;
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+/** Ngày đến hạn của mốc tính từ ngày đi làm. */
+function stepDue(start: string, months: number, days?: number | null): string | null {
+  return days != null ? addDays(start, days) : addMonthsClamped(start, months);
+}
+
 /** Chia tổng theo lịch: sắp theo months, mỗi mốc làm tròn xuống, mốc cuối nhận phần dư. total null → amount null. */
 export function splitSchedule(
   total: number | null,
   schedule: ScheduleStep[],
-): { months: number; percent: number; amount: number | null }[] {
-  const sorted = [...schedule].sort((a, b) => a.months - b.months);
+): (ScheduleStep & { amount: number | null })[] {
+  const sorted = [...schedule].sort((a, b) => stepRank(a) - stepRank(b));
   let given = 0;
   return sorted.map((s, i) => {
-    if (total === null) return { months: s.months, percent: s.percent, amount: null };
+    const unit = s.days !== undefined ? { days: s.days } : {};
+    if (total === null) return { months: s.months, percent: s.percent, amount: null, ...unit };
     const amount = i === sorted.length - 1 ? total - given : Math.floor((total * s.percent) / 100);
     given += amount;
-    return { months: s.months, percent: s.percent, amount };
+    return { months: s.months, percent: s.percent, amount, ...unit };
   });
 }
 
@@ -152,7 +186,8 @@ export function statusAfterDueEdit(status: PayoutStatus, newDue: string | null, 
   return newDue !== null && newDue <= today ? "due" : "upcoming";
 }
 
-export function milestoneLabel(months: number): string {
+export function milestoneLabel(months: number, days?: number | null): string {
+  if (days != null) return `Đủ ${days} ngày`;
   return months === 0 ? "Ngay khi đi làm" : `Đủ ${months} tháng`;
 }
 
@@ -254,6 +289,7 @@ export function unknownRefCodes(
 export type PayoutLite = {
   id: string;
   milestone_months: number;
+  milestone_days?: number | null;
   status: PayoutStatus;
   due_date: string | null;
   rule_key?: string | null;
@@ -265,11 +301,13 @@ export type PayoutLite = {
 export function ruleKey(rule: CommissionRule | null): string | null {
   if (!rule) return null;
   const a = rule.amount.type === "fixed" ? { type: "fixed", vnd: rule.amount.vnd } : { type: "salary_multiple", multiple: rule.amount.multiple };
-  const schedule = [...rule.schedule].sort((x, y) => x.months - y.months).map((x) => ({ months: x.months, percent: x.percent }));
+  const schedule = [...rule.schedule].sort((x, y) => stepRank(x) - stepRank(y))
+    .map((x) => ({ months: x.months, percent: x.percent, ...(x.days !== undefined ? { days: x.days } : {}) }));
   return JSON.stringify({ amount: a, schedule });
 }
 export type PayoutDraft = {
   milestone_months: number;
+  milestone_days?: number;
   percent: number;
   amount: number | null;
   amount_issue: AmountIssue | null;
@@ -294,7 +332,7 @@ export function planPayouts(i: {
 }): { deleteIds: string[]; inserts: PayoutDraft[]; needsManual: boolean } {
   const deleteIds = i.replaceOpen ? i.existing.filter((p) => OPEN.includes(p.status)).map((p) => p.id) : [];
   const taken = new Set(
-    i.existing.filter((p) => p.status !== "cancelled" && !deleteIds.includes(p.id)).map((p) => p.milestone_months),
+    i.existing.filter((p) => p.status !== "cancelled" && !deleteIds.includes(p.id)).map((p) => stepKey(p.milestone_months, p.milestone_days)),
   );
   // Đã có khoản approved/paid: chỉ sinh bù khi tất cả cùng snapshot quy tắc hiện tại, không sửa tay, không phải
   // placeholder; ngược lại giữ nguyên và báo cần xử lý tay (tránh trả chồng).
@@ -306,13 +344,13 @@ export function planPayouts(i: {
   // Đã nghỉ nhưng chưa có ngày đi làm → không biết mốc nào còn hiệu lực: không sinh.
   if (i.leftDate && !i.startDate) return { deleteIds, inserts: [], needsManual: false };
   const { amount, issue } = computeAmount(i.rule, i.baseSalary);
-  const schedule = i.rule ? i.rule.schedule : [{ months: 0, percent: 100 }];
+  const schedule: ScheduleStep[] = i.rule ? i.rule.schedule : [{ months: 0, percent: 100 }];
   const inserts: PayoutDraft[] = [];
   for (const s of splitSchedule(amount, schedule)) {
-    if (taken.has(s.months)) continue;
-    const due = i.startDate ? addMonthsClamped(i.startDate, s.months) : null;
+    if (taken.has(stepKey(s.months, s.days))) continue;
+    const due = i.startDate ? stepDue(i.startDate, s.months, s.days) : null;
     if (i.leftDate && due && due > i.leftDate) continue;
-    inserts.push({ milestone_months: s.months, percent: s.percent, amount: s.amount, amount_issue: issue, due_date: due, rule_key: key });
+    inserts.push({ ...(s.days !== undefined ? { milestone_days: s.days } : {}), milestone_months: s.months, percent: s.percent, amount: s.amount, amount_issue: issue, due_date: due, rule_key: key });
   }
   return { deleteIds, inserts, needsManual: false };
 }
@@ -325,7 +363,7 @@ export function rescheduleDueDates(existing: PayoutLite[], startDate: string | n
   const out: { id: string; due_date: string | null }[] = [];
   for (const p of existing) {
     if (!OPEN.includes(p.status)) continue;
-    const due = startDate ? addMonthsClamped(startDate, p.milestone_months) : null;
+    const due = startDate ? stepDue(startDate, p.milestone_months, p.milestone_days) : null;
     if (due !== p.due_date) out.push({ id: p.id, due_date: due });
   }
   return out;
@@ -357,17 +395,17 @@ export function offerTransition(oldStatus: string | null, newStatus: string | nu
 // ── Thao tác khoản + dữ liệu người giới thiệu ─────────────────────────────
 
 export type PayoutAction =
-  | { action: "approve" }
+  | { action: "approve"; amount?: number }
   | { action: "cancel"; reason: string }
   | { action: "pay"; paid_date: string }
   | { action: "edit"; amount?: number; due_date?: string | null; note?: string };
 
-/** Đọc body thao tác khoản; key lạ bị bỏ qua. */
+/** Đọc body thao tác khoản; key lạ bị bỏ qua. approve.amount = số tiền người duyệt đang thấy (route so với số hiện tại). */
 export function parsePayoutAction(v: unknown): PayoutAction | { error: string } {
   if (!isRecord(v)) return { error: "Yêu cầu không hợp lệ" };
   switch (v.action) {
     case "approve":
-      return { action: "approve" };
+      return typeof v.amount === "number" ? { action: "approve", amount: v.amount } : { action: "approve" };
     case "cancel": {
       const reason = typeof v.reason === "string" ? v.reason.trim() : "";
       if (!reason || reason.length > 500) return { error: "Lý do huỷ phải từ 1 đến 500 ký tự" };
@@ -403,6 +441,9 @@ export function parsePayoutAction(v: unknown): PayoutAction | { error: string } 
 
 export type PayoutDenied = { code: "forbidden" | "state"; message: string };
 
+export const HR_BOSS_ONLY_MSG = "Khoản của tài khoản HR chỉ Sếp được duyệt";
+export const PLATFORM_LEFT_MSG = "Platform báo người này đã nghỉ — nhập Ngày nghỉ việc trên hồ sơ trước";
+
 export const SELF_PAYOUT_MSG = "Không tự duyệt/sửa/trả khoản hoa hồng của chính mình — nhờ Sếp";
 
 /**
@@ -419,11 +460,16 @@ export function isSelfPayout(
   return resolveRefOwner(extra.referredBy, [actor]) !== null;
 }
 
+/** Mọi cờ đều bắt buộc: quên truyền một cờ chặn thì không biên dịch được. */
+export type PayoutGuard = { boss: boolean; self: boolean; hrBeneficiary: boolean; platformLeft: boolean };
+
 /**
  * Lỗi nếu người có quyền `perms` không được làm `a` trên khoản `p`; null = được.
  * code "forbidden" → 403 (thiếu quyền), "state" → 400 (sai trạng thái).
  * offerAccepted = offer của hồ sơ đang ở "Đã nhận"; không thì chỉ huỷ / ghi chú được (duyệt, chuyển khoản bị chặn).
  * actor.self = khoản của chính người thao tác (isSelfPayout): không phải Sếp thì không duyệt/sửa/trả được.
+ * actor.hrBeneficiary = người nhận là tài khoản HR → chỉ Sếp duyệt (HR khác cũng không).
+ * actor.platformLeft = Platform báo đã nghỉ mà hồ sơ chưa có ngày nghỉ → không ai duyệt/trả được, kể cả Sếp.
  */
 export function checkPayoutAction(
   perms: Set<PermissionKey>,
@@ -431,7 +477,7 @@ export function checkPayoutAction(
   a: PayoutAction,
   today: string,
   offerAccepted: boolean,
-  actor: { boss: boolean; self: boolean } = { boss: false, self: false },
+  actor: PayoutGuard,
 ): PayoutDenied | null {
   const forbidden = (message: string): PayoutDenied => ({ code: "forbidden", message });
   const state = (message: string): PayoutDenied => ({ code: "state", message });
@@ -441,7 +487,9 @@ export function checkPayoutAction(
     case "approve":
       if (!perms.has("referrals.manage")) return forbidden("Bạn không có quyền xác nhận khoản hoa hồng");
       if (selfLocked) return forbidden(SELF_PAYOUT_MSG);
+      if (actor.hrBeneficiary && !actor.boss) return forbidden(HR_BOSS_ONLY_MSG);
       if (!offerAccepted) return state(OFFER_MSG);
+      if (actor.platformLeft) return state(PLATFORM_LEFT_MSG);
       if (effectiveStatus(p, today) !== "due") return state("Khoản chưa đến hạn hoặc không ở trạng thái chờ xác nhận");
       if (p.amount === null) return state("Khoản chưa có số tiền — hãy đặt mức hoa hồng trước");
       return null;
@@ -455,6 +503,7 @@ export function checkPayoutAction(
       if (selfLocked) return forbidden(SELF_PAYOUT_MSG);
       if (p.status !== "approved") return state("Chỉ khoản đã được xác nhận còn làm mới đánh dấu chuyển khoản được");
       if (!offerAccepted) return state(OFFER_MSG);
+      if (actor.platformLeft) return state(PLATFORM_LEFT_MSG);
       if (a.paid_date > today) return state("Ngày chuyển khoản không được ở tương lai");
       return null;
     case "edit":
@@ -538,7 +587,7 @@ export function parseReferrerInput(
     referrers: ReferrerLite[];
     selfId: string | null;
     actorIsBoss: boolean;
-    previous?: { hr_user_id: string | null; rule: unknown } | null;
+    previous?: { hr_user_id: string | null; rule: unknown; active: boolean } | null;
   },
 ): ReferrerInput | { error: string; status: 400 | 403 | 409 } {
   const bad = (error: string, status: 400 | 403 | 409 = 400) => ({ error, status });
@@ -588,6 +637,8 @@ export function parseReferrerInput(
     const prevParsed = ctx.previous?.rule == null ? null : parseRule(ctx.previous.rule);
     const prevRule = prevParsed && !("error" in prevParsed) ? prevParsed : null;
     if (hrUserId !== prevHr || ruleKey(rule) !== ruleKey(prevRule)) return bad(REFERRER_BOSS_ONLY_MSG, 403);
+    // Bật lại người giới thiệu đang gắn tài khoản /hr = cho tài khoản đó hưởng tiền → chỉ Sếp.
+    if (hrUserId !== null && ctx.previous && !ctx.previous.active && v.active !== false) return bad(REFERRER_BOSS_ONLY_MSG, 403);
   }
   return {
     name,
@@ -606,7 +657,7 @@ export function parseReferrerInput(
 // ── Bảng Hoa hồng: lọc, tổng, đọc body hồ sơ ───────────────────────────────
 
 /** statuses [] = mọi trạng thái; month "YYYY-MM" theo due_date. */
-export type PayoutFilter = { statuses: PayoutStatus[]; beneficiaryKey: string | null; jobId: string | null; month: string | null };
+export type PayoutFilter = { statuses: PayoutStatus[]; beneficiaryKey: string | null; jobId: string | null; month: string | null; kind?: PayoutKind | "none" | null };
 
 /** Khoá người hưởng: referrer_id, không có thì `user:<hr_user_id>`. */
 export function beneficiaryKey(p: { referrer_id: string | null; hr_user_id: string | null }): string {
@@ -614,13 +665,14 @@ export function beneficiaryKey(p: { referrer_id: string | null; hr_user_id: stri
 }
 
 export function filterPayouts<
-  T extends { status: PayoutStatus; amount: number | null; due_date: string | null; job_id: string | null; referrer_id: string | null; hr_user_id: string | null },
+  T extends { status: PayoutStatus; amount: number | null; due_date: string | null; job_id: string | null; referrer_id: string | null; hr_user_id: string | null; beneficiary_kind?: PayoutKind | null },
 >(rows: T[], f: PayoutFilter): { rows: T[]; total: number } {
   const out = rows.filter(
     (p) =>
       (f.statuses.length === 0 || f.statuses.includes(p.status)) &&
       (f.beneficiaryKey === null || beneficiaryKey(p) === f.beneficiaryKey) &&
       (f.jobId === null || p.job_id === f.jobId) &&
+      (!f.kind || (p.beneficiary_kind ?? "none") === f.kind) &&
       (f.month === null || (p.due_date !== null && p.due_date.startsWith(f.month))),
   );
   return { rows: out, total: out.reduce((s, p) => s + (p.amount ?? 0), 0) };
@@ -671,8 +723,11 @@ export function parseAppReferralPatch(
 }
 
 /** Ai nhận nhắc hoa hồng: due → người phụ trách (nếu có referrals.manage) → mặc định → mọi HR → Sếp; approved → Kế toán (referrals.pay) → Sếp. */
+/** due: khoản giới thiệu tới hạn · hr_due: thưởng HR tới hạn · hr_cases: ca chờ Sếp chốt · left: Platform báo nghỉ, thiếu ngày nghỉ. */
+export type ReferralNotifyEvent = "due" | "approved" | "hr_due" | "hr_cases" | "left";
+
 export function referralNotifyTargets(i: {
-  event: "due" | "approved";
+  event: ReferralNotifyEvent;
   staff: RecipientStaff[];
   perms: Map<HrRole, Set<PermissionKey>>;
   assigneeId: string | null;
@@ -685,6 +740,7 @@ export function referralNotifyTargets(i: {
     const acc = live.filter((u) => u.role === "accountant" && can(u, "referrals.pay")).map((u) => u.id);
     return acc.length ? acc : boss();
   }
+  if (i.event === "hr_due" || i.event === "hr_cases") return boss(); // tiền của HR: nhắc Sếp, không nhắc HR
   for (const id of [i.assigneeId, i.defaultAssigneeId]) {
     const u = id ? live.find((x) => x.id === id) : undefined;
     if (u && can(u, "referrals.manage")) return [u.id];

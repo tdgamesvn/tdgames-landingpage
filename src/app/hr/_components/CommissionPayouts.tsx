@@ -3,9 +3,10 @@
 // Tab Hoa hồng — mục "Khoản": lọc, tổng, duyệt / huỷ / đã chuyển khoản / sửa từng khoản.
 
 import { useMemo, useState } from "react";
-import { filterPayouts, beneficiaryKey, type PayoutStatus } from "@/lib/referral-commission";
+import { filterPayouts, beneficiaryKey, type PayoutKind, type PayoutStatus } from "@/lib/referral-commission";
+import { payoutCode, payoutKpis, payoutsCsv } from "@/lib/hr-bonus";
 import { hrFetch, useHrSession } from "./HrSession";
-import { callJson, inputCls, kindText, money, warnCls, type PayoutView, type ReferrerView } from "./CommissionShared";
+import { KIND_LABEL, PlatformNote, callJson, inputCls, kindText, money, viDate, warnCls, type PayoutView, type ReferrerView } from "./CommissionShared";
 
 const STATUS_LABEL: Record<PayoutStatus, string> = {
   upcoming: "Sắp tới",
@@ -23,8 +24,10 @@ const STATUS_CLS: Record<PayoutStatus, string> = {
 };
 const ALL: PayoutStatus[] = ["upcoming", "due", "approved", "paid", "cancelled"];
 
-function viDate(ymd: string | null) {
-  return ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : "";
+/** Người bấm Huỷ (khoản tự huỷ khi nghỉ / offer rút thì không có). */
+function cancelledBy(p: PayoutView): string | null {
+  const e = (p.edits as { field?: string; new?: unknown; by?: string }[]).findLast((x) => x?.field === "status" && x.new === "cancelled");
+  return e?.by ?? null;
 }
 
 type Open = { id: string; kind: "pay" | "edit" | "cancel" } | null;
@@ -47,7 +50,8 @@ export default function CommissionPayouts({
   const [statuses, setStatuses] = useState<PayoutStatus[]>(["due", "approved"]);
   const [who, setWho] = useState("");
   const [jobId, setJobId] = useState("");
-  const [month, setMonth] = useState("");
+  const [kind, setKind] = useState<PayoutKind | "none" | "">("");
+  const [month, setMonth] = useState(""); // theo ngày đến hạn
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState("");
   const [rowErr, setRowErr] = useState<Record<string, string>>({});
@@ -70,12 +74,30 @@ export default function CommissionPayouts({
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "vi"));
   }, [payouts]);
 
+  const months = useMemo(
+    () => [...new Set([today.slice(0, 7), ...payouts.map((p) => p.due_date?.slice(0, 7) ?? "")])].filter(Boolean).sort().reverse(),
+    [payouts, today],
+  );
+  const kpiMonth = month || today.slice(0, 7);
+  const kpi = payoutKpis(payouts, kpiMonth);
+  const kpiLabel = `${kpiMonth.slice(5)}/${kpiMonth.slice(0, 4)}`;
+
   const { rows, total } = filterPayouts(payouts, {
     statuses,
     beneficiaryKey: who || null,
     jobId: jobId || null,
-    month: /^\d{4}-\d{2}$/.test(month) ? month : null,
+    month: month || null,
+    kind: kind || null,
   });
+
+  function exportCsv() {
+    const url = URL.createObjectURL(new Blob([payoutsCsv(rows, { kind: kindText, status: STATUS_LABEL })], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `hoa-hong-${month || today}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function openForm(p: PayoutView, kind: "pay" | "edit" | "cancel") {
     setOpen({ id: p.id, kind });
@@ -120,6 +142,20 @@ export default function CommissionPayouts({
 
   return (
     <div className="space-y-3">
+      <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="payout-kpis">
+        {[
+          ["Chờ duyệt", String(kpi.waiting), kpi.noRule ? `mọi tháng · thêm ${kpi.noRule} khoản chưa đặt mức` : "mọi tháng"],
+          ["Đã duyệt", String(kpi.approvedCount), `duyệt trong ${kpiLabel}`],
+          ["Tổng tiền đã duyệt", money(kpi.approvedTotal), `duyệt trong ${kpiLabel}, gồm khoản đã trả`],
+          ["Tổng tiền đã trả", money(kpi.paidTotal), `trả trong ${kpiLabel}`],
+        ].map(([label, value, hint]) => (
+          <div key={label} className="hr-group px-4 py-3">
+            <dt className="text-[12px] text-white/55">{label}</dt>
+            <dd className="mt-0.5 text-[20px] font-bold tabular-nums text-white">{value}</dd>
+            <dd className="text-[11px] text-white/40">{hint}</dd>
+          </div>
+        ))}
+      </dl>
       <div className="flex flex-wrap items-center gap-2">
         {ALL.map((s) => (
           <button
@@ -132,25 +168,39 @@ export default function CommissionPayouts({
             {STATUS_LABEL[s]}
           </button>
         ))}
-        <select className={inputCls} value={who} onChange={(e) => setWho(e.target.value)} aria-label="Người giới thiệu">
-          <option value="">Mọi người giới thiệu</option>
+        <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="Loại">
+          <option value="">Mọi loại</option>
+          {(Object.keys(KIND_LABEL) as PayoutKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+          <option value="none">Chưa phân loại</option>
+        </select>
+        <select className={inputCls} value={who} onChange={(e) => setWho(e.target.value)} aria-label="Người nhận">
+          <option value="">Mọi người nhận</option>
           {beneficiaries.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
         </select>
         <select className={inputCls} value={jobId} onChange={(e) => setJobId(e.target.value)} aria-label="Job">
           <option value="">Mọi job</option>
           {jobs.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
         </select>
-        <input className={`${inputCls} w-32`} value={month} onChange={(e) => setMonth(e.target.value.trim())} placeholder="YYYY-MM" aria-label="Tháng đến hạn" maxLength={7} />
+        <select className={inputCls} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Tháng đến hạn">
+          <option value="">Đến hạn: mọi tháng</option>
+          {months.map((m) => <option key={m} value={m}>Đến hạn: {m.slice(5)}/{m.slice(0, 4)}</option>)}
+        </select>
       </div>
-      <p className="text-[13px] text-white/70">
-        {rows.length} khoản · Tổng <strong className="text-white">{money(total)}</strong>
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] text-white/70">
+          {rows.length} khoản · Tổng <strong className="text-white">{money(total)}</strong>
+        </p>
+        <button type="button" disabled={rows.length === 0} className="hr-secondary-btn hr-secondary-btn--sm" onClick={exportCsv}>
+          Xuất Excel ({rows.length} khoản đang lọc)
+        </button>
+      </div>
 
       <div className="hr-group overflow-x-auto">
-        <table className="w-full min-w-[980px] text-left text-[13px]">
+        <table className="w-full min-w-[1060px] text-left text-[13px]">
           <thead>
             <tr className="text-[11px] uppercase tracking-wider text-white/40">
-              <th className="px-4 py-2 font-bold">Người giới thiệu</th>
+              <th className="px-4 py-2 font-bold">Mã phiếu</th>
+              <th className="px-2 py-2 font-bold">Người nhận</th>
               <th className="px-2 py-2 font-bold">Ứng viên</th>
               <th className="px-2 py-2 font-bold">Job</th>
               <th className="px-2 py-2 font-bold">Mốc</th>
@@ -162,23 +212,31 @@ export default function CommissionPayouts({
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-6 text-white/50">Không có khoản nào khớp bộ lọc.</td></tr>
+              <tr><td colSpan={9} className="px-4 py-6 text-white/50">Không có khoản nào khớp bộ lọc.</td></tr>
             )}
             {rows.map((p) => {
               const att = p.needs_attention;
               const selfLock = p.is_self && !isBoss; // khoản của chính mình: nhờ Sếp duyệt/sửa/trả
-              const canApprove = canManage && !selfLock && p.status === "due" && !att && p.amount !== null;
+              const bossOnly = p.is_hr && !isBoss; // khoản của tài khoản HR: chỉ Sếp duyệt
+              const canApprove = canManage && !selfLock && !bossOnly && !p.platform_left && p.status === "due" && !att && p.amount !== null;
               const canCancel = canManage && p.status !== "paid" && p.status !== "cancelled";
-              const canPayNow = canPay && !selfLock && p.status === "approved" && !att;
+              const canPayNow = canPay && !selfLock && !p.platform_left && p.status === "approved" && !att;
               const canEdit = canPay && !selfLock && p.status !== "cancelled";
               const isOpen = open?.id === p.id;
               return (
                 <tr key={p.id} className="border-t border-white/10 align-top" data-testid={`payout-${p.id}`}>
-                  <td className="px-4 py-2.5">
+                  <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[12px] text-white/60">{payoutCode(p.code_no)}</td>
+                  <td className="px-2 py-2.5">
                     <div className="font-semibold text-white/90">{p.beneficiary_name}</div>
                     <div className="text-[11px] text-white/40">{kindText(p.beneficiary_kind)}</div>
                   </td>
-                  <td className="px-2 py-2.5 text-white/80">{p.candidate_name}</td>
+                  <td className="px-2 py-2.5 text-white/80">
+                    {p.candidate_name}
+                    {p.start_date && <div className="text-[11px] text-white/40">đi làm {viDate(p.start_date)}</div>}
+                    {p.left_date && <div className="text-[11px] text-white/40">nghỉ {viDate(p.left_date)}</div>}
+                    {p.status !== "paid" && p.status !== "cancelled" && p.date_notes.map((n) => <div key={n} className="max-w-[220px] text-[11px] text-amber-300/80">{n}</div>)}
+                    <div className="max-w-[220px]"><PlatformNote state={p.work_state} left={p.platform_left} /></div>
+                  </td>
                   <td className="px-2 py-2.5 text-white/60">{p.job_title || "—"}</td>
                   <td className="px-2 py-2.5 text-white/70">{p.label}</td>
                   <td className="px-2 py-2.5">
@@ -205,7 +263,7 @@ export default function CommissionPayouts({
                   <td className="px-2 py-2.5">
                     <div className={`font-semibold ${STATUS_CLS[p.status]}`}>{STATUS_LABEL[p.status]}</div>
                     {p.status === "paid" && p.paid_date && <div className="text-[11px] text-white/40">{viDate(p.paid_date)}</div>}
-                    {p.status === "cancelled" && p.cancel_reason && <div className="max-w-[180px] text-[11px] text-white/40">{p.cancel_reason}</div>}
+                    {p.status === "cancelled" && p.cancel_reason && <div className="max-w-[180px] text-[11px] text-white/40">{p.cancel_reason}{cancelledBy(p) && ` (${cancelledBy(p)} huỷ)`}</div>}
                     {att && <div className={`mt-1 ${warnCls}`}>Offer đã đổi — cần xử lý tay</div>}
                     {p.status === "approved" && p.bank_changed_recent && (
                       <div className={`mt-1 ${warnCls}`}>TK nhận tiền vừa đổi bởi {p.bank_changed_by ?? "ai đó"} — kiểm tra trước khi chuyển</div>
@@ -213,12 +271,13 @@ export default function CommissionPayouts({
                     {selfLock && p.status !== "paid" && p.status !== "cancelled" && (
                       <div className="mt-1 max-w-[180px] text-[11px] text-white/45">Khoản của bạn — nhờ Sếp duyệt/trả</div>
                     )}
+                    {bossOnly && !selfLock && p.status === "due" && <div className="mt-1 text-[11px] text-white/45">Chờ Sếp duyệt</div>}
                     {p.note && <div className="mt-1 max-w-[180px] text-[11px] text-white/45">{p.note}</div>}
                   </td>
                   <td className="px-4 py-2.5">
                     <div className="flex flex-wrap justify-end gap-1.5">
                       {canApprove && (
-                        <button type="button" disabled={busy === p.id} className="hr-primary-btn h-8 px-3 text-[12px] font-semibold" onClick={() => void send(p, { action: "approve" })}>
+                        <button type="button" disabled={busy === p.id} className="hr-primary-btn h-8 px-3 text-[12px] font-semibold" onClick={() => void send(p, { action: "approve", amount: p.amount })}>
                           Xác nhận còn làm
                         </button>
                       )}
@@ -266,7 +325,7 @@ export default function CommissionPayouts({
                             <label className="text-[12px] text-white/60">Số tiền <input className={`${inputCls} w-32`} inputMode="numeric" value={fAmount} onChange={(e) => setFAmount(e.target.value.replace(/[^\d]/g, ""))} /></label>
                             <label className="text-[12px] text-white/60">Hạn <input type="date" className={inputCls} value={fDue} onChange={(e) => setFDue(e.target.value)} /></label>
                             {p.status === "approved" && !isBoss && (
-                              <span className="w-full text-[11px] text-white/45">Sửa số tiền sẽ đưa khoản về Chờ xác nhận (HR duyệt lại).</span>
+                              <span className="w-full text-[11px] text-white/45">Sửa số tiền sẽ đưa khoản về Chờ xác nhận ({p.is_hr ? "Sếp" : "HR"} duyệt lại).</span>
                             )}
                           </div>
                         )}

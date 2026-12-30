@@ -3,12 +3,14 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireHrUser } from "@/lib/hr-session";
 import { vnDateKey } from "@/lib/interview-schedule";
 import { referrerTotals, unknownRefCodes } from "@/lib/referral-commission";
+import { loadHrBonusConfig, loadHrCases, loadJobRuleTable, loadRuleHistory } from "@/lib/hr-bonus-store";
+import { loadWorkStates } from "@/lib/platform-work-status";
 import { loadAllPayoutViews, loadNeedsManual, loadReferralBasics } from "@/lib/referral-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Tổng quan tab Hoa hồng: khoản, người giới thiệu (kèm tổng), mã ref lạ, mặc định công ty, hồ sơ cần xử lý tay. Không có lương. */
+/** Tổng quan tab Hoa hồng: khoản, ca thưởng HR, mức theo job + lịch sử đổi mức, người giới thiệu (kèm tổng), mã ref lạ, mặc định công ty, hồ sơ cần xử lý tay. Không có lương. */
 export async function GET(req: Request) {
   const auth = await requireHrUser(req, "referrals.view");
   if ("response" in auth) return auth.response;
@@ -18,8 +20,12 @@ export async function GET(req: Request) {
     const basics = await loadReferralBasics();
     const me = basics.staff.find((u) => u.id === auth.ctx.user.id);
     const actor = { id: auth.ctx.user.id, ref_codes: me?.ref_codes ?? [] };
-    const [payouts, manual, refRes, appRes] = await Promise.all([
-      loadAllPayoutViews(today, actor),
+    const hrBonus = await loadHrBonusConfig();
+    const [payouts, cases, jobRules, ruleHistory, manual, refRes, appRes] = await Promise.all([
+      loadAllPayoutViews(today, actor, loadWorkStates),
+      loadHrCases(hrBonus),
+      loadJobRuleTable(),
+      loadRuleHistory(),
       loadNeedsManual(),
       db.from("referrers").select("id, phone, email, bank_info, note"),
       db.from("applications").select("referred_by").not("referred_by", "is", null),
@@ -40,7 +46,7 @@ export async function GET(req: Request) {
       };
     });
     const unknownCodes = unknownRefCodes((appRes.data ?? []).map((a) => a.referred_by as string | null), basics.staff, basics.referrers);
-    return NextResponse.json({ today, payouts, referrers, unknownCodes, defaults: basics.defaults, manual });
+    return NextResponse.json({ today, payouts, referrers, unknownCodes, defaults: basics.defaults, manual, hrBonus, cases, jobRules, ruleHistory });
   } catch (e) {
     console.error("[referrals] GET", e);
     return NextResponse.json({ error: "Không đọc được dữ liệu hoa hồng" }, { status: 500 });

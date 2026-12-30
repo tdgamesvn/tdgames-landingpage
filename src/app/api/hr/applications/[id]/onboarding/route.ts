@@ -168,7 +168,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (!(ctx.role === "boss" || ctx.perms.has("onboard.edit"))) {
         return NextResponse.json({ error: FORBIDDEN }, { status: 403 });
       }
-      await applyStartDateChange(id, rec.start_date as string | null);
+      await applyStartDateChange(id, rec.start_date as string | null, ctx.user.displayName);
       // Đã mời vào Platform → sửa ngày bên đó luôn (tin chào Discord theo ngày đi làm). Lỗi chỉ ghi log.
       await syncPlatformStartDate(id);
     } else {
