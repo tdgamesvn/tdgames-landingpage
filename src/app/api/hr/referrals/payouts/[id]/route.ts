@@ -122,12 +122,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       }
     }
 
-    const { data, error } = await getSupabaseAdmin()
-      .from("referral_payouts")
-      .update(patch)
-      .eq("id", id)
-      .eq("status", row.status)
-      .select("id");
+    let update = getSupabaseAdmin().from("referral_payouts").update(patch).eq("id", id).eq("status", row.status);
+    if (action.action === "approve") update = update.eq("amount", row.amount as number); // duyệt đúng số tiền đã kiểm
+    const { data, error } = await update.select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) return NextResponse.json({ error: "Khoản vừa được người khác cập nhật" }, { status: 409 });
 

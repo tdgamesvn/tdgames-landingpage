@@ -111,9 +111,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (changingReferrer) {
       // Bỏ hết khoản chưa duyệt của người cũ trước (kể cả khi mã mới không ai hưởng) rồi mới sinh lại.
       await deleteOpenPayouts(id);
-      await clearHrBonusDecision(id, "Đổi người giới thiệu", ctx.user.displayName);
       const { error } = await getSupabaseAdmin().from("applications").update({ referred_by: patch.referred_by }).eq("id", id);
       if (error) throw new Error(error.message);
+      // Sau khi đổi mã mới bỏ chốt + dọn lần nữa: đợt HR vừa được sinh song song cũng không còn.
+      await clearHrBonusDecision(id, "Đổi người giới thiệu", ctx.user.displayName);
+      await deleteOpenPayouts(id);
       await savePlacement(id, {}, {
         at: new Date().toISOString(),
         by: ctx.user.displayName,

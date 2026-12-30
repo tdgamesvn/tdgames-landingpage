@@ -296,7 +296,8 @@ export async function deletePayoutsForApplication(appId: string): Promise<boolea
     .limit(1);
   if (error) throw new Error(`deletePayoutsForApplication.check: ${error.message}`);
   if (data?.length) return false;
-  const { error: delErr } = await db.from("referral_payouts").delete().eq("application_id", appId);
+  // Lọc trạng thái: khoản vừa được duyệt giữa hai lệnh thì còn lại và FK chặn việc xoá hồ sơ.
+  const { error: delErr } = await db.from("referral_payouts").delete().eq("application_id", appId).in("status", ["upcoming", "due", "cancelled"]);
   if (delErr) throw new Error(`deletePayoutsForApplication.delete: ${delErr.message}`);
   return true;
 }

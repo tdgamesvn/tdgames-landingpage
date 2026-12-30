@@ -16,6 +16,7 @@ const dayTime = (iso: string | null) =>
 
 export function HrCases({ config, cases, onReload }: { config: HrBonusConfig; cases: { pending: HrCase[]; decided: HrCase[] }; onReload: () => Promise<void> }) {
   if (!config.enabled && !cases.decided.length) return null;
+  const incomplete = cases.decided.filter((c) => c.refillable.length > 0).length;
   return (
     <section className="hr-group px-4 py-3" data-testid="hr-bonus-cases">
       <h3 className="text-[14px] font-bold text-white">
@@ -28,8 +29,10 @@ export function HrCases({ config, cases, onReload }: { config: HrBonusConfig; ca
         {cases.pending.map((c) => <PendingCase key={c.application_id} c={c} config={config} onReload={onReload} />)}
       </ul>
       {cases.decided.length > 0 && (
-        <details className="mt-2 border-t border-white/10 pt-2">
-          <summary className="cursor-pointer text-[13px] text-white/60">Đã chốt ({cases.decided.length})</summary>
+        <details className="mt-2 border-t border-white/10 pt-2" open={incomplete > 0 || undefined}>
+          <summary className="cursor-pointer text-[13px] text-white/60">
+            Đã chốt ({cases.decided.length}){incomplete > 0 && <span className="text-amber-300"> · {incomplete} ca còn thiếu đợt</span>}
+          </summary>
           <ul className="divide-y divide-white/10">
             {cases.decided.map((c) => <DecidedCase key={c.application_id} c={c} onReload={onReload} />)}
           </ul>
@@ -139,10 +142,10 @@ function DecidedCase({ c, onReload }: { c: HrCase; onReload: () => Promise<void>
           disabled={busy || c.platform_left}
           className="hr-secondary-btn hr-secondary-btn--sm"
           onClick={() => {
-            if (confirm(`Tạo lại đợt đã huỷ của ${c.candidate_name}: ${c.refillable.join(", ")}?`)) void decide({ action: "refill" });
+            if (confirm(`Tạo đợt còn thiếu cho ${c.candidate_name}: ${c.refillable.join(", ")}?`)) void decide({ action: "refill" });
           }}
         >
-          Tạo lại đợt đã huỷ
+          Tạo đợt còn thiếu
         </button>
       )}
       {isBoss && !(c.decision === "bonus" && c.locked) && (
