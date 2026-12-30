@@ -23,10 +23,10 @@ chỉ thêm mốc theo ngày và chốt chặn duyệt/trả. HR không bao gi�
 - Ứng viên nghỉ trước đợt 1 → chốt "Thưởng" báo lỗi rõ, không sinh khoản rỗng.
 
 ## Tasks
-- [ ] 1. Mốc theo ngày trong `referral-commission.ts` + chặn duyệt (người nhận là HR → chỉ sếp; Platform báo nghỉ) + test.
-- [ ] 2. `hr-bonus.ts`: config, ca đủ điều kiện, chọn mức, đọc quyết định, cổng Platform, KPI, CSV + test.
-- [ ] 3. Migration `20261230000000_hr_recruit_bonus.sql` (phần A chỉ thêm, phần B sếp chạy).
-- [ ] 4. `hr-bonus-store.ts`, `platform-work-status.ts`; sửa `referral-store`, `offer-status-apply`.
-- [ ] 5. API: `hr-bonus` (PUT cấu hình), `hr-bonus/[appId]` (POST chốt), job-rules thêm `hr`, defaults ghi lịch sử, applications/payouts/referrers siết quyền, cron + nhắc.
-- [ ] 6. UI: ca chờ chốt, KPI, lọc, CSV, cài đặt HR, mức theo job, lịch sử.
+- [x] 1. Mốc theo ngày trong `referral-commission.ts` + chặn duyệt (người nhận là HR → chỉ sếp; Platform báo nghỉ) + test.
+- [x] 2. `hr-bonus.ts`: config, ca đủ điều kiện, chọn mức, đọc quyết định, cổng Platform, KPI, CSV + test.
+- [x] 3. Migration `20261230000000_hr_recruit_bonus.sql` (phần A chỉ thêm, phần B sếp chạy).
+- [x] 4. `hr-bonus-store.ts`, `platform-work-status.ts`; sửa `referral-store`, `offer-status-apply`.
+- [x] 5. API: `hr-bonus` (PUT cấu hình), `hr-bonus/[appId]` (POST chốt), job-rules thêm `hr`, defaults ghi lịch sử, applications/payouts/referrers siết quyền, cron + nhắc.
+- [x] 6. UI: ca chờ chốt, KPI, lọc, CSV, cài đặt HR, mức theo job, lịch sử.
 - [ ] 7. tsc, eslint, test, build, xem giao diện local; review độc lập; gửi sếp SQL; E2E sau khi sếp chạy SQL; deploy.

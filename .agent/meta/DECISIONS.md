@@ -438,3 +438,12 @@ Nhà cung cấp chặn UDP 123 ra ngoài → systemd-timesyncd không bao giờ 
 
 ## 2026-12-23 — Job "Tạm dừng tuyển" (`jobs.is_paused`)
 - Cùng hành vi "Đã tuyển đủ" (không ẩn web, đơn mới → Lưu hồ sơ) nhưng mail `position_paused`, không nói đã tìm được người. Hai cờ is_filled / is_paused không bật cùng lúc. Muốn ẩn hẳn khỏi web thì chuyển Draft.
+
+## 2026-12-30 — Thưởng tuyển dụng HR (thay phần "HR không hưởng" của quyết định 2026-10-29)
+Spec `docs/superpowers/specs/2026-12-30-hr-recruit-bonus-design.md`.
+- HR được thưởng ca tự tìm (ứng viên nộp qua link của tài khoản HR). Hồ sơ có người giới thiệu thì HR không được thêm.
+- **Không khoản thưởng HR nào tự sinh**: hệ thống liệt kê ca đủ điều kiện, Sếp chốt từng ca. Lý do: HR sửa được ngày đi làm, mã ref, offer nên không để điều kiện tự động quyết định tiền của chính HR.
+- Mức 500k / 1 triệu / 2 triệu, 50% đủ 1 tháng + 50% đủ 2 tháng; job có mức riêng thì ghi đè. Không có mốc ngày áp dụng.
+- Chỉ Sếp duyệt khoản mà người nhận là tài khoản HR, kể cả qua referrer. `checkPayoutAction` bắt buộc truyền đủ cờ chặn (`PayoutGuard`).
+- Người đã nghỉ: lấy `status` của Platform (`hiring_status`), không có ngày nghỉ. `inactive` mà hồ sơ chưa có ngày nghỉ (hoặc ghi ngày tương lai) → chặn chốt / duyệt / trả. Không nối / không trả lời → chỉ cảnh báo.
+- Chốt dùng update có điều kiện trên `hr_bonus_decisions` để giữ chỗ, sinh khoản sau, rồi soát lại hồ sơ; không dùng transaction vì supabase-js không có.

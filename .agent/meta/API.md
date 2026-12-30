@@ -211,3 +211,11 @@ Quyền: `referrals.view` (Sếp, HR, Kế toán), `referrals.manage` (Sếp, HR
 - `PATCH /api/hr/jobs/[id]` nhận `is_paused: boolean` (apps.edit hoặc jobs.manage) → server đặt `paused_at`; bật cờ này tắt `is_filled` và ngược lại; cả hai true → 400.
 - `GET /api/hr/jobs/[id]/close-out?reason=paused`, `POST … { application_ids, send_mail, reason: "paused" }` → mail `position_paused`; thiếu reason = "filled".
 - `POST /api/applications`: job `is_paused` + đơn không phải freelancer → `talent_pool` + mail tự động `position_paused`.
+
+### Thưởng tuyển dụng HR (2026-12-30)
+- `GET /api/hr/referrals` trả thêm `hrBonus`, `cases {pending, decided}`, `jobRules`, `ruleHistory`; khoản có thêm `code_no, is_hr, start_date, approved_date, work_state, platform_left, date_notes`. Có hỏi Platform (tối đa 6 giây, lỗi → "unknown").
+- `PUT /api/hr/referrals/hr-bonus` `{enabled, levels:{intern,junior_mid,senior}, schedule}` — chỉ Sếp.
+- `POST /api/hr/referrals/hr-bonus/[appId]` `{action:"bonus",level}` | `{action:"none",reason}` | `{action:"refill"}` (tạo đợt còn thiếu) | `{action:"reset"}` — chỉ Sếp.
+- `PUT job-rules/[jobId]` nhận thêm `hr` (chỉ Sếp, chỉ số tiền cố định). `PATCH payouts/[id]` approve nhận thêm `amount` (số đang thấy; khác → 409).
+- `PATCH applications/[id]`: đổi mã ref sang / khỏi mã của HR → chỉ Sếp. Mốc trong mọi quy tắc nhận `{months}` hoặc `{days}`.
+- Cron trả thêm `notifiedHrDue, notifiedCases, notifiedLeft`; bước nào lỗi thì 500 kèm `failed`, các bước khác vẫn chạy.
