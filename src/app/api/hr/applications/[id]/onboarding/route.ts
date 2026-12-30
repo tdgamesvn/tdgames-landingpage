@@ -7,7 +7,7 @@ import { syncPlatformStartDate } from "@/lib/platform-start-sync";
 import { formatDateVi, isValidDate } from "@/lib/offer-letter";
 import { loadOfferLetterForApp, readJsonBody } from "@/lib/offer-letter-store";
 import { probationEndFrom, type PlatformStatus } from "@/lib/hr-platform-bridge";
-import { platformBridge } from "@/lib/platform-bridge-client";
+import { pullPlatformDates } from "@/lib/platform-date-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,34 +23,30 @@ async function isJobLeader(ctx: HrContext, jobId: unknown): Promise<boolean> {
   return scope.leaderJobIds.includes(String(jobId));
 }
 
-/** Trạng thái Platform của hồ sơ đã mời (lỗi mạng → status null + câu lỗi, không làm hỏng cả payload). */
-async function loadPlatformState(appId: string, employeeId: string, startDate: string | null) {
-  const r = await platformBridge("hiring_status", { hiring_refs: [appId] }, 4_000);
+/**
+ * Trạng thái Platform của hồ sơ đã mời (lỗi mạng → status null + câu lỗi, không làm hỏng cả payload).
+ * Ngày đi làm / ngày nghỉ sửa bên Platform được lấy về /hr luôn → gọi trước khi đọc ngày.
+ */
+async function loadPlatformState(appId: string, employeeId: string) {
+  const r = await pullPlatformDates(new Map([[appId, employeeId]]), 4_000);
   if (!r.ok) {
     const error = r.status === 503 ? "Chưa cấu hình kết nối Platform" : "Không kết nối được Platform — thử lại sau";
-    return { status: null as PlatformStatus | null, error, start_mismatch: null as string | null };
+    return { status: null as PlatformStatus | null, error };
   }
-  const items: PlatformStatus[] = Array.isArray(r.data?.items) ? r.data.items : [];
-  const status = items.find((x) => x.employee_id === employeeId) ?? items[0] ?? null;
-  const pDate = status?.start_date ?? null;
-  const start_mismatch = pDate && isValidDate(pDate) && pDate !== startDate ? formatDateVi(pDate) : null;
-  return { status, error: null as string | null, start_mismatch };
+  return { status: r.items.find((x) => x.employee_id === employeeId) ?? r.items[0] ?? null, error: null as string | null };
 }
 
 async function buildPayload(ctx: HrContext, appId: string, jobLeader: boolean, initialRow: OnboardingRow, appEmail: string | null) {
-  const start = await effectiveStartDate(appId);
   const canEdit = ctx.role === "boss" || ctx.perms.has("onboard.edit");
   let row = initialRow;
 
   const link = await loadPlatformLink(appId);
   const employeeId = link?.employee_id ?? null;
-  let state: { status: PlatformStatus | null; error: string | null; start_mismatch: string | null } = {
-    status: null,
-    error: null,
-    start_mismatch: null,
-  };
+  const state = employeeId ? await loadPlatformState(appId, employeeId) : { status: null, error: null };
+  const start = await effectiveStartDate(appId);
+  const pDate = state.status?.start_date ?? null;
+  const start_mismatch = pDate && isValidDate(pDate) && pDate !== start.date ? formatDateVi(pDate) : null;
   if (employeeId) {
-    state = await loadPlatformState(appId, employeeId, start.date);
     // Platform đã có email công việc → tự tích mục "accounts" (nếu còn trong checklist và chưa tích).
     const accounts = row.items.find((x) => x.id === "accounts");
     if (state.status?.steps.work_email_at && accounts && accounts.done_at === null && !row.reminded.accounts_auto) {
@@ -88,7 +84,7 @@ async function buildPayload(ctx: HrContext, appId: string, jobLeader: boolean, i
     // Người không có quyền sửa không thấy email gợi ý / email công việc.
     status: canEdit || !state.status ? state.status : { ...state.status, suggested_email: null, work_email: null },
     error: state.error,
-    start_mismatch: state.start_mismatch,
+    start_mismatch,
     can_invite: canEdit && !employeeId,
     offer_defaults: defaults,
   };

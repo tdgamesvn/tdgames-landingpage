@@ -2,6 +2,7 @@
 
 ## Doing
 
+- [ ] /hr tự lấy ngày đi làm / ngày nghỉ từ Platform (2026-12-30) — code xong trên nhánh feat/hr-platform-date-sync, cột DB đã thêm, CHỜ sếp OK deploy. Ngày nghỉ chờ Platform trả `left_date`. LOG 2026-12-30
 - [x] /hr thưởng tuyển dụng HR + nâng cấp tab Hoa hồng (2026-12-30) — ĐÃ DEPLOY d62e093, SQL phần A + B đã áp prod, E2E 80/80 (đã dọn), smoke prod OK. Thưởng HR đang TẮT, chờ sếp bật trong Hoa hồng › Cài đặt. Theo dõi ca chốt thật đầu tiên. LOG 2026-12-30
 - [x] Mail HR: header logo mỏng đi 35% (2026-12-29) — ĐÃ DEPLOY ee3d878. LOG 2026-12-29
 - [x] /company-profile: sửa theo rà soát (2026-12-27) — sếp duyệt, đã push deploy. Đã thay 5 logo mẫu ở trang chủ bằng logo khách thật. LOG 2026-12-27

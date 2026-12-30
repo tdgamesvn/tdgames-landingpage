@@ -20,6 +20,8 @@ export type PlatformStatus = {
   suggested_email: string | null;
   work_email: string | null;
   start_date: string | null;
+  /** Ngày làm việc cuối. Platform bản cũ chưa trả trường này. */
+  left_date?: string | null;
   steps: PlatformSteps;
 };
 
@@ -90,6 +92,40 @@ export function probationEndFrom(start: string, probationNote: string, level: st
   const m = /(\d{1,2})\s*tháng/i.exec(probationNote || "");
   const months = m ? Number(m[1]) : /intern/i.test(level || "") ? 3 : 2;
   return addMonthsClamped(start, months);
+}
+
+type PlatformDatesLocal = {
+  /** Ngày đang có ở /hr. */
+  start: string | null;
+  left: string | null;
+  /** Ngày Platform trả về ở lần đồng bộ trước (null = chưa có). */
+  platform_start: string | null;
+  platform_left: string | null;
+};
+export type PlatformDateChanges = {
+  start_date?: string;
+  left_date?: string | null;
+  seen: { platform_start_date?: string; platform_left_date?: string | null };
+};
+
+/**
+ * Platform là chuẩn: ngày bên đó khác lần đồng bộ trước → lấy về /hr. Không khác → giữ ngày ở /hr
+ * (HR vừa sửa mà chưa đẩy sang được). Ngày nghỉ chỉ nhận khi Platform báo đã nghỉ; Platform rút lại
+ * thì chỉ xoá ngày do chính Platform ghi. null = không có gì để ghi.
+ */
+export function platformDateChanges(local: PlatformDatesLocal, s: PlatformStatus): PlatformDateChanges | null {
+  const out: PlatformDateChanges = { seen: {} };
+  if (s.start_date && isValidDate(s.start_date) && s.start_date !== local.platform_start) {
+    out.seen.platform_start_date = s.start_date;
+    if (s.start_date !== local.start) out.start_date = s.start_date;
+  }
+  const knowsLeft = s.left_date !== undefined && (s.status === "active" || s.status === "inactive") && (!s.left_date || isValidDate(s.left_date));
+  const left = (s.status === "inactive" && s.left_date) || null;
+  if (knowsLeft && left !== local.platform_left) {
+    out.seen.platform_left_date = left;
+    if (left ? left !== local.left : local.left === local.platform_left) out.left_date = left;
+  }
+  return Object.keys(out.seen).length ? out : null;
 }
 
 export function isPlatformReady(s: PlatformStatus): boolean {

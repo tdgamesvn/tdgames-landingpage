@@ -6974,3 +6974,11 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Sếp chạy PHẦN B (kiểm: 2 CHECK nhận `hr`, unique index có ngày, checksum 2 khoản cũ không đổi) → E2E local ghi thật vào DB, tắt Discord/push/mail: 80/80 tình huống + bấm thử giao diện vai Sếp và HR. Đã dọn hết hồ sơ/job/tài khoản/cấu hình test, đặt lại bộ đếm mã phiếu (khoản kế tiếp là TDG-0003).
 - ĐÃ DEPLOY d62e093 (CI OK). Prod: /, /hr, /careers, /blog 200; API hoa hồng đọc đúng, thưởng HR = tắt, chưa đăng nhập → 401.
 - Next Step: sếp bật ở Hoa hồng › Cài đặt. Bật xong Chu Hà My sẽ hiện ở "Chờ Sếp chốt" (bị chặn tới khi có ngày nghỉ). Cron 9h T2–T6 sẽ nhắc Sếp ca chờ chốt. Nhờ HR Phương: ngày nghỉ Chu Hà My, ngày đi làm Tran Hong Ngoc, phân loại `thuy-dien` + `dieu-anh` rồi Tính lại.
+
+## 2026-12-30 — /hr tự lấy ngày đi làm / ngày nghỉ từ Platform (nhánh feat/hr-platform-date-sync, CHƯA deploy)
+- Sếp hỏi đồng bộ ngày nghỉ Chu Hà My + ngày đi làm Tran Hong Ngoc (/hr 03/12, Platform 07/12) → chốt Platform là chuẩn.
+- Mới: `src/lib/platform-date-sync.ts`, `platformDateChanges` (hr-platform-bridge.ts). Chạy ở cron onboard (15'), cron hoa hồng (9h) và khi mở khối Onboard. Thêm chặn duyệt/trả đợt có hạn sau ngày nghỉ.
+- DB prod: đã thêm 2 cột `referral_placements.platform_start_date / platform_left_date` (chỉ thêm).
+- Kiểm: 638/638 test, tsc, eslint, build sạch; E2E local với Platform giả 19 tình huống đúng (1 dòng FAIL do script so sai định dạng ngày), hồ sơ test đã xoá. Chưa chạy với Platform thật.
+- Ngày nghỉ CHỜ Platform trả `left_date` trong `hiring_status` (đã gửi sếp đoạn yêu cầu). Chưa có thì phần này đứng yên, HR nhập tay như cũ.
+- Next Step: sếp OK deploy → merge main, push; kiểm Ngọc thành 07/12 + hạn trả dời sang 07/12, `platform_dates` trong log hr-interview-remind.

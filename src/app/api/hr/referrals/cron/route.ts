@@ -7,6 +7,7 @@ import type { AmountIssue, PayoutKind } from "@/lib/referral-commission";
 import { isHrBeneficiary, isLeftUnconfirmed } from "@/lib/hr-bonus";
 import { loadHrBonusConfig, loadHrCases, markCasesNotified } from "@/lib/hr-bonus-store";
 import { loadWorkStates } from "@/lib/platform-work-status";
+import { pullAllPlatformDates } from "@/lib/platform-date-sync";
 import { loadReferralBasics } from "@/lib/referral-store";
 
 export const runtime = "nodejs";
@@ -75,7 +76,7 @@ async function remindCases(): Promise<number> {
 }
 
 /**
- * Cron hằng ngày: upcoming → due khi đến hạn; nhắc 1 lần/khoản cho due (khoản của HR → nhắc Sếp) và approved;
+ * Cron hằng ngày: lấy ngày đi làm / nghỉ từ Platform; upcoming → due khi đến hạn; nhắc 1 lần/khoản cho due (khoản của HR → nhắc Sếp) và approved;
  * nhắc ca thưởng HR chờ chốt và người đã nghỉ thiếu ngày nghỉ. Idempotent.
  */
 export async function GET(request: Request) {
@@ -83,7 +84,7 @@ export async function GET(request: Request) {
   if (authError) return authError;
   const supabase = getSupabaseAdmin();
   const today = vnDateKey(new Date());
-  const out = { today, movedToDue: 0, notifiedDue: 0, notifiedHrDue: 0, notifiedApproved: 0, notifiedCases: 0, notifiedLeft: 0 };
+  const out = { today, movedToDue: 0, notifiedDue: 0, notifiedHrDue: 0, notifiedApproved: 0, notifiedCases: 0, notifiedLeft: 0, platformDates: 0 };
   // Mỗi bước chạy riêng: một bước lỗi không chặn bước sau; có lỗi thì trả 500 để workflow báo đỏ.
   const failed: string[] = [];
   const step = async (name: string, run: () => Promise<void>) => {
@@ -95,6 +96,10 @@ export async function GET(request: Request) {
     }
   };
 
+  // Trước hết lấy ngày đi làm / ngày nghỉ mới bên Platform: hạn trả và việc nhắc nhập ngày nghỉ dựa vào đó.
+  await step("platformDates", async () => {
+    out.platformDates = await pullAllPlatformDates();
+  });
   await step("movedToDue", async () => {
     // Chỉ đụng upcoming (không chạm approved/paid/cancelled).
     const moved = await supabase

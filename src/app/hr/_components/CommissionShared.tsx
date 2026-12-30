@@ -44,7 +44,7 @@ export const ruleText = (r: CommissionRule) =>
 
 /** Platform báo còn làm hay đã nghỉ. Không hiện gì khi còn làm hoặc đã có ngày nghỉ. */
 export function PlatformNote({ state, left }: { state: WorkState | null; left: boolean }) {
-  if (left) return <div className={`mt-1 ${warnCls}`}>Platform báo đã nghỉ. Nhập “Ngày nghỉ việc” ở hồ sơ rồi mới duyệt / trả được.</div>;
+  if (left) return <div className={`mt-1 ${warnCls}`}>Platform báo đã nghỉ. Nhập ngày nghỉ trên Platform hoặc ở hồ sơ rồi mới duyệt / trả được.</div>;
   if (state === "not_linked") return <div className="mt-1 text-[11px] text-white/45">Chưa nối Platform, kiểm tay còn làm hay không</div>;
   if (state === "unknown") return <div className="mt-1 text-[11px] text-amber-300/80">Chưa kiểm được Platform</div>;
   return null;
