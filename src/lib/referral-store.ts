@@ -384,7 +384,7 @@ async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActo
       label: milestoneLabel(r.milestone_months, r.milestone_days),
       due_estimated: r.due_date !== null && pl?.start_confirmed !== true,
       is_hr: isHr,
-      date_notes: isHr ? placementNotes(pl?.history) : [],
+      date_notes: isHr || r.status === "approved" ? placementNotes(pl?.history) : [],
       approved_date: r.approved_at ? vnDateKey(new Date(r.approved_at)) : null,
       start_date: start && isValidDate(start) ? start : null,
       left_date: pl?.left_date ?? null,
@@ -443,7 +443,10 @@ export async function loadNeedsManual(): Promise<{ application_id: string; candi
 /** Ghi placement (upsert) và nối thêm 1 dòng lịch sử nếu có. */
 export async function savePlacement(
   appId: string,
-  patch: { start_date?: string | null; start_confirmed?: boolean; left_date?: string | null },
+  patch: {
+    start_date?: string | null; start_confirmed?: boolean; left_date?: string | null;
+    platform_start_date?: string; platform_left_date?: string | null;
+  },
   historyEntry?: Record<string, unknown>,
 ): Promise<void> {
   const current = historyEntry ? await loadPlacement(appId) : null;
@@ -467,12 +470,16 @@ export function payoutsLite(rows: PayoutRow[]): PayoutLite[] {
   }));
 }
 
-/** Áp lại huỷ các mốc có hạn sau ngày nghỉ (nếu placement có left_date hợp lệ). */
-export async function reapplyLeaveCancel(appId: string): Promise<void> {
+/**
+ * Áp lại huỷ các mốc có hạn sau ngày nghỉ (nếu placement có left_date hợp lệ).
+ * keepApproved = ngày lấy tự động từ Platform: đợt đã duyệt giữ nguyên để người huỷ tay (checkPayoutAction chặn trả).
+ */
+export async function reapplyLeaveCancel(appId: string, keepApproved = false): Promise<void> {
   const left = (await loadPlacement(appId))?.left_date ?? null;
   if (left && isValidDate(left)) {
     const [dd, mm, yyyy] = [left.slice(8, 10), left.slice(5, 7), left.slice(0, 4)];
-    await setPayoutStatus(cancelOnLeave(payoutsLite(await loadPayouts(appId)), left), "cancelled", `UV nghỉ ngày ${dd}/${mm}/${yyyy}`);
+    const rows = payoutsLite(await loadPayouts(appId)).filter((p) => !(keepApproved && p.status === "approved"));
+    await setPayoutStatus(cancelOnLeave(rows, left), "cancelled", `UV nghỉ ngày ${dd}/${mm}/${yyyy}`);
   }
 }
 
@@ -481,7 +488,7 @@ export async function reapplyLeaveCancel(appId: string): Promise<void> {
  * ghi placement (null = bỏ ngày, không còn "đã chốt") → dời hạn các khoản còn mở theo ngày mới
  * (trạng thái theo hạn mới, xoá dấu đã nhắc) → áp lại huỷ mốc sau ngày nghỉ nếu có.
  */
-export async function applyStartDateChange(appId: string, date: string | null, by: string): Promise<void> {
+export async function applyStartDateChange(appId: string, date: string | null, by: string, keepApproved = false): Promise<void> {
   // Ngày đi làm quyết định hạn trả → ghi lại ai đổi (Sếp thấy khi chốt thưởng HR).
   const before = (await effectiveStartDate(appId)).date;
   const entry = before === date ? undefined : { at: new Date().toISOString(), by, field: "start_date", old: before, new: date };
@@ -501,7 +508,7 @@ export async function applyStartDateChange(appId: string, date: string | null, b
     if (error) throw new Error(`applyStartDateChange: ${error.message}`);
   }
   // Hạn có thể vừa được tính từ ngày đi làm mới → áp lại huỷ mốc sau ngày nghỉ.
-  await reapplyLeaveCancel(appId);
+  await reapplyLeaveCancel(appId, keepApproved);
 }
 
 /** Xoá mọi khoản upcoming/due của hồ sơ (đổi người giới thiệu); không chạm approved/paid. Trả số dòng xoá. */

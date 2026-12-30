@@ -218,9 +218,10 @@ export default function CommissionPayouts({
               const att = p.needs_attention;
               const selfLock = p.is_self && !isBoss; // khoản của chính mình: nhờ Sếp duyệt/sửa/trả
               const bossOnly = p.is_hr && !isBoss; // khoản của tài khoản HR: chỉ Sếp duyệt
-              const canApprove = canManage && !selfLock && !bossOnly && !p.platform_left && p.status === "due" && !att && p.amount !== null;
+              const leftBeforeDue = !!p.left_date && !!p.due_date && p.due_date > p.left_date && (p.status === "due" || p.status === "approved");
+              const canApprove = canManage && !selfLock && !bossOnly && !p.platform_left && !leftBeforeDue && p.status === "due" && !att && p.amount !== null;
               const canCancel = canManage && p.status !== "paid" && p.status !== "cancelled";
-              const canPayNow = canPay && !selfLock && !p.platform_left && p.status === "approved" && !att;
+              const canPayNow = canPay && !selfLock && !p.platform_left && !leftBeforeDue && p.status === "approved" && !att;
               const canEdit = canPay && !selfLock && p.status !== "cancelled";
               const isOpen = open?.id === p.id;
               return (
@@ -265,6 +266,7 @@ export default function CommissionPayouts({
                     {p.status === "paid" && p.paid_date && <div className="text-[11px] text-white/40">{viDate(p.paid_date)}</div>}
                     {p.status === "cancelled" && p.cancel_reason && <div className="max-w-[180px] text-[11px] text-white/40">{p.cancel_reason}{cancelledBy(p) && ` (${cancelledBy(p)} huỷ)`}</div>}
                     {att && <div className={`mt-1 ${warnCls}`}>Offer đã đổi — cần xử lý tay</div>}
+                    {leftBeforeDue && <div className={`mt-1 max-w-[180px] ${warnCls}`}>Nghỉ trước hạn đợt này, không trả được. Bấm Huỷ.</div>}
                     {p.status === "approved" && p.bank_changed_recent && (
                       <div className={`mt-1 ${warnCls}`}>TK nhận tiền vừa đổi bởi {p.bank_changed_by ?? "ai đó"} — kiểm tra trước khi chuyển</div>
                     )}

@@ -51,7 +51,7 @@ import {
 const checkPayoutAction = (
   perms: Parameters<typeof guardPayoutAction>[0], p: Parameters<typeof guardPayoutAction>[1], a: Parameters<typeof guardPayoutAction>[2],
   today: string, accepted: boolean, actor: Partial<PayoutGuard> = {},
-) => guardPayoutAction(perms, p, a, today, accepted, { boss: false, self: false, hrBeneficiary: false, platformLeft: false, ...actor });
+) => guardPayoutAction(perms, p, a, today, accepted, { boss: false, self: false, hrBeneficiary: false, platformLeft: false, leftDate: null, ...actor });
 
 test("addMonthsClamped: kẹp cuối tháng, nhuận, qua năm", () => {
   assert.equal(addMonthsClamped("2026-01-31", 1), "2026-02-28");

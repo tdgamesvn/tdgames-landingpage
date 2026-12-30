@@ -6,7 +6,7 @@ import {
   parseHrBonusConfig, parseHrJobRule, payoutCode, payoutKpis, payoutsCsv, readHrBonusConfig, refChangeTouchesHr, workStatesFrom, type CsvPayout,
 } from "./hr-bonus.ts";
 import {
-  HR_BOSS_ONLY_MSG, PLATFORM_LEFT_MSG, addDays, checkPayoutAction, filterPayouts, milestoneLabel, parseReferrerInput, parseRule, planPayouts,
+  HR_BOSS_ONLY_MSG, LEFT_BEFORE_DUE_MSG, PLATFORM_LEFT_MSG, addDays, checkPayoutAction, filterPayouts, milestoneLabel, parseReferrerInput, parseRule, planPayouts,
   rescheduleDueDates, resolveBeneficiary, ruleKey, type CommissionRule, type ReferrerLite, type StaffLite,
 } from "./referral-commission.ts";
 import { effectivePermissions } from "./hr-permissions.ts";
@@ -73,7 +73,7 @@ test("isPendingHrCase: đủ cả bốn điều kiện và chưa chốt", () => 
 test("duyệt khoản của HR: chỉ Sếp, kể cả HR khác hay HR gắn referrer", () => {
   const hr = effectivePermissions("hr", []);
   const p = { status: "due" as const, due_date: "2027-01-03", amount: 500_000 };
-  const go = (boss: boolean) => checkPayoutAction(boss ? effectivePermissions("boss", []) : hr, p, { action: "approve" }, "2027-01-03", true, { boss, self: false, hrBeneficiary: true, platformLeft: false });
+  const go = (boss: boolean) => checkPayoutAction(boss ? effectivePermissions("boss", []) : hr, p, { action: "approve" }, "2027-01-03", true, { boss, self: false, hrBeneficiary: true, platformLeft: false, leftDate: null });
   assert.deepEqual(go(false), { code: "forbidden", message: HR_BOSS_ONLY_MSG });
   assert.equal(go(true), null);
   assert.equal(isHrBeneficiary({ beneficiary_kind: "hr", hr_user_id: null }, null, staff), true);
@@ -84,11 +84,22 @@ test("duyệt khoản của HR: chỉ Sếp, kể cả HR khác hay HR gắn ref
 
 test("Platform báo nghỉ mà chưa có ngày nghỉ: chặn duyệt và trả, kể cả Sếp; vẫn huỷ được", () => {
   const all = effectivePermissions("boss", []);
-  const actor = { boss: true, self: false, hrBeneficiary: false, platformLeft: true };
+  const actor = { boss: true, self: false, hrBeneficiary: false, platformLeft: true, leftDate: null };
   const due = { status: "due" as const, due_date: "2027-01-03", amount: 1 };
   assert.equal(checkPayoutAction(all, due, { action: "approve" }, "2027-01-03", true, actor)?.message, PLATFORM_LEFT_MSG);
   assert.equal(checkPayoutAction(all, { ...due, status: "approved" }, { action: "pay", paid_date: "2027-01-03" }, "2027-01-03", true, actor)?.message, PLATFORM_LEFT_MSG);
   assert.equal(checkPayoutAction(all, due, { action: "cancel", reason: "nghỉ" }, "2027-01-03", true, actor), null);
+});
+
+test("nghỉ trước hạn của đợt: không ai duyệt / trả được, kể cả Sếp; nghỉ đúng ngày hạn vẫn trả; vẫn huỷ được", () => {
+  const all = effectivePermissions("boss", []);
+  const actor = { boss: true, self: false, hrBeneficiary: false, platformLeft: false, leftDate: "2027-01-02" };
+  const approved = { status: "approved" as const, due_date: "2027-01-03", amount: 1 };
+  const pay = { action: "pay" as const, paid_date: "2027-01-05" };
+  assert.equal(checkPayoutAction(all, approved, pay, "2027-01-05", true, actor)?.message, LEFT_BEFORE_DUE_MSG);
+  assert.equal(checkPayoutAction(all, { ...approved, status: "due" }, { action: "approve" }, "2027-01-05", true, actor)?.message, LEFT_BEFORE_DUE_MSG);
+  assert.equal(checkPayoutAction(all, approved, pay, "2027-01-05", true, { ...actor, leftDate: "2027-01-03" }), null);
+  assert.equal(checkPayoutAction(all, approved, { action: "cancel", reason: "nghỉ" }, "2027-01-05", true, actor), null);
 });
 
 test("workStatesFrom: active / inactive / không nối / trạng thái lạ / Platform lỗi", () => {

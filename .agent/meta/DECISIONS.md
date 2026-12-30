@@ -447,3 +447,9 @@ Spec `docs/superpowers/specs/2026-12-30-hr-recruit-bonus-design.md`.
 - Chỉ Sếp duyệt khoản mà người nhận là tài khoản HR, kể cả qua referrer. `checkPayoutAction` bắt buộc truyền đủ cờ chặn (`PayoutGuard`).
 - Người đã nghỉ: lấy `status` của Platform (`hiring_status`), không có ngày nghỉ. `inactive` mà hồ sơ chưa có ngày nghỉ (hoặc ghi ngày tương lai) → chặn chốt / duyệt / trả. Không nối / không trả lời → chỉ cảnh báo.
 - Chốt dùng update có điều kiện trên `hr_bonus_decisions` để giữ chỗ, sinh khoản sau, rồi soát lại hồ sơ; không dùng transaction vì supabase-js không có.
+
+## 2026-12-30 — Ngày đi làm / ngày nghỉ: Platform là chuẩn
+Decision (sếp chốt): hai bên lệch thì `/hr` lấy theo Platform, ghi lịch sử tên "Platform". Chỉ người mời vào Platform từ `/hr`.
+- So với ngày Platform trả ở lần trước (`platform_start_date` / `platform_left_date`), không so thẳng với `/hr`: Platform có đổi mới lấy về. Nhờ vậy ngày HR vừa sửa ở `/hr` mà đẩy sang lỗi không bị ngày cũ ghi ngược.
+- Đợt hoa hồng đã duyệt / đã trả không bị tự đổi. Đợt đã duyệt mà hạn sau ngày nghỉ thì chặn trả (`LEFT_BEFORE_DUE_MSG`), người huỷ tay.
+- Không lấy ngày Platform chuyển sang "đã nghỉ" làm ngày nghỉ: HR có thể bấm muộn, sai tiền thưởng.

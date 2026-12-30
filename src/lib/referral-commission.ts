@@ -442,6 +442,7 @@ export function parsePayoutAction(v: unknown): PayoutAction | { error: string } 
 export type PayoutDenied = { code: "forbidden" | "state"; message: string };
 
 export const HR_BOSS_ONLY_MSG = "Khoản của tài khoản HR chỉ Sếp được duyệt";
+export const LEFT_BEFORE_DUE_MSG = "Ứng viên nghỉ trước hạn của đợt này — huỷ đợt thay vì trả";
 export const PLATFORM_LEFT_MSG = "Platform báo người này đã nghỉ — nhập Ngày nghỉ việc trên hồ sơ trước";
 
 export const SELF_PAYOUT_MSG = "Không tự duyệt/sửa/trả khoản hoa hồng của chính mình — nhờ Sếp";
@@ -461,7 +462,7 @@ export function isSelfPayout(
 }
 
 /** Mọi cờ đều bắt buộc: quên truyền một cờ chặn thì không biên dịch được. */
-export type PayoutGuard = { boss: boolean; self: boolean; hrBeneficiary: boolean; platformLeft: boolean };
+export type PayoutGuard = { boss: boolean; self: boolean; hrBeneficiary: boolean; platformLeft: boolean; leftDate: string | null };
 
 /**
  * Lỗi nếu người có quyền `perms` không được làm `a` trên khoản `p`; null = được.
@@ -470,6 +471,8 @@ export type PayoutGuard = { boss: boolean; self: boolean; hrBeneficiary: boolean
  * actor.self = khoản của chính người thao tác (isSelfPayout): không phải Sếp thì không duyệt/sửa/trả được.
  * actor.hrBeneficiary = người nhận là tài khoản HR → chỉ Sếp duyệt (HR khác cũng không).
  * actor.platformLeft = Platform báo đã nghỉ mà hồ sơ chưa có ngày nghỉ → không ai duyệt/trả được, kể cả Sếp.
+ * actor.leftDate = ngày nghỉ trên hồ sơ: đợt có hạn sau ngày này không duyệt/trả được
+ * (ngày nghỉ lấy từ Platform không tự huỷ đợt đã duyệt nên phải chặn ở đây).
  */
 export function checkPayoutAction(
   perms: Set<PermissionKey>,
@@ -483,6 +486,7 @@ export function checkPayoutAction(
   const state = (message: string): PayoutDenied => ({ code: "state", message });
   const OFFER_MSG = "Offer của ứng viên không còn ở Đã nhận — cần xử lý tay";
   const selfLocked = actor.self && !actor.boss;
+  const leftBeforeDue = !!actor.leftDate && !!p.due_date && p.due_date > actor.leftDate;
   switch (a.action) {
     case "approve":
       if (!perms.has("referrals.manage")) return forbidden("Bạn không có quyền xác nhận khoản hoa hồng");
@@ -490,6 +494,7 @@ export function checkPayoutAction(
       if (actor.hrBeneficiary && !actor.boss) return forbidden(HR_BOSS_ONLY_MSG);
       if (!offerAccepted) return state(OFFER_MSG);
       if (actor.platformLeft) return state(PLATFORM_LEFT_MSG);
+      if (leftBeforeDue) return state(LEFT_BEFORE_DUE_MSG);
       if (effectiveStatus(p, today) !== "due") return state("Khoản chưa đến hạn hoặc không ở trạng thái chờ xác nhận");
       if (p.amount === null) return state("Khoản chưa có số tiền — hãy đặt mức hoa hồng trước");
       return null;
@@ -504,6 +509,7 @@ export function checkPayoutAction(
       if (p.status !== "approved") return state("Chỉ khoản đã được xác nhận còn làm mới đánh dấu chuyển khoản được");
       if (!offerAccepted) return state(OFFER_MSG);
       if (actor.platformLeft) return state(PLATFORM_LEFT_MSG);
+      if (leftBeforeDue) return state(LEFT_BEFORE_DUE_MSG);
       if (a.paid_date > today) return state("Ngày chuyển khoản không được ở tương lai");
       return null;
     case "edit":

@@ -14,6 +14,7 @@ import {
 import { ensureOnboarding, loadPlatformLinks, markReminded } from "@/lib/hr-onboarding-store";
 import { readOnboardReminderEnabled, sendOnboardReminder } from "@/lib/hr-onboard-reminder-send";
 import { effectiveStartDate } from "@/lib/referral-store";
+import { pullAllPlatformDates } from "@/lib/platform-date-sync";
 import { onboardingReminderPayload } from "@/lib/hr-push-payload";
 import { dispatchCandidateNotify, loadNotifyStaff, toNotifyApp } from "@/lib/hr-notify";
 
@@ -75,6 +76,15 @@ export async function GET(request: Request) {
     errors += 1;
     linksOk = false;
     console.error("[onboarding/remind] loadPlatformLinks", e);
+  }
+
+  // Ngày đi làm / ngày nghỉ sửa bên Platform → lấy về trước khi tính ngày nhắc.
+  let platformDates = 0;
+  try {
+    platformDates = await pullAllPlatformDates();
+  } catch (e) {
+    errors += 1;
+    console.error("[onboarding/remind] pullAllPlatformDates", e);
   }
 
   for (const row of rows) {
@@ -192,5 +202,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ checked: rows.length, sent, pushed, candidate_sent: candidateSent, platform_alerts: platformAlerts, errors, discord: hasDiscord });
+  return NextResponse.json({ checked: rows.length, sent, pushed, candidate_sent: candidateSent, platform_alerts: platformAlerts, platform_dates: platformDates, errors, discord: hasDiscord });
 }

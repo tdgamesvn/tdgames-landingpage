@@ -9,6 +9,7 @@ import { platformBridge } from "./platform-bridge-client";
 /**
  * Ngày đi làm đổi ở /hr (khối Onboard, khối Hoa hồng, thư mời) sau khi đã mời vào Platform → sửa start_date
  * (+ hết thử việc) bên Platform, để tin chào Discord 08:45 ngày đi làm đúng ngày (sếp chốt 02/12).
+ * Chiều ngược lại (Platform → /hr): platform-date-sync.ts.
  * Không throw: lỗi chỉ trả câu cảnh báo — /hr vẫn hiện "Ngày bên Platform: …" (start_mismatch) để sửa tay.
  */
 export async function syncPlatformStartDate(appId: string): Promise<string | null> {

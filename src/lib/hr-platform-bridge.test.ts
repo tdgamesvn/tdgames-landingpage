@@ -7,6 +7,7 @@ import {
   todoLines,
   subjectDayLabel,
   hrAlertDate,
+  platformDateChanges,
   type PlatformStatus,
 } from "./hr-platform-bridge.ts";
 import type { OfferLetterData } from "./offer-letter.ts";
@@ -123,4 +124,47 @@ test("mapOfferSalary: 'Ăn ca' (thư Chu Hà My) = Phụ cấp ăn trưa, không
   const r = mapOfferSalary(offer({ baseSalary: 5310000, allowances: [{ name: "Ăn ca", amount: 1000000 }] }));
   assert.deepEqual(r.skipped, []);
   assert.ok(r.items.some((i) => i.component_name === "Phụ cấp ăn trưa" && i.amount === 1000000));
+});
+
+const local = (o: Partial<Parameters<typeof platformDateChanges>[0]> = {}) => ({ start: "2026-12-03", left: null, platform_start: "2026-12-03", platform_left: null, ...o });
+
+test("platformDateChanges – ngày đi làm: Platform đổi thì lấy về, Platform đứng yên thì giữ ngày ở /hr", () => {
+  // Ca thật Tran Hong Ngoc: chưa đồng bộ lần nào, hai bên lệch → lấy Platform.
+  assert.deepEqual(platformDateChanges(local({ platform_start: null }), st({ start_date: "2026-12-07" })), {
+    start_date: "2026-12-07",
+    seen: { platform_start_date: "2026-12-07" },
+  });
+  assert.deepEqual(platformDateChanges(local(), st({ start_date: "2026-12-07" }))?.start_date, "2026-12-07");
+  // /hr chưa có ngày.
+  assert.equal(platformDateChanges(local({ start: null, platform_start: null }), st({ start_date: "2026-12-07" }))?.start_date, "2026-12-07");
+  // Hai bên bằng nhau lần đầu: chỉ ghi dấu, không tạo lịch sử.
+  assert.deepEqual(platformDateChanges(local({ platform_start: null }), st({ start_date: "2026-12-03" })), { seen: { platform_start_date: "2026-12-03" } });
+  // HR vừa sửa ở /hr nhưng đẩy sang Platform lỗi → không bị ngày cũ ghi ngược.
+  assert.equal(platformDateChanges(local({ start: "2026-12-10" }), st({ start_date: "2026-12-03" })), null);
+  // Platform không có ngày / ngày hỏng → không đụng.
+  assert.equal(platformDateChanges(local(), st({ start_date: null })), null);
+  assert.equal(platformDateChanges(local(), st({ start_date: "07/12/2026" })), null);
+});
+
+test("platformDateChanges – ngày nghỉ: chỉ nhận khi đã nghỉ; Platform rút lại thì xoá đúng ngày do Platform ghi", () => {
+  const same = { start_date: "2026-12-03" };
+  // Platform bản cũ chưa trả left_date → như trước.
+  assert.equal(platformDateChanges(local(), st({ ...same, status: "inactive" })), null);
+  assert.equal(platformDateChanges(local(), st({ ...same, status: "inactive", left_date: null })), null);
+  assert.deepEqual(platformDateChanges(local(), st({ ...same, status: "inactive", left_date: "2026-12-20" })), {
+    left_date: "2026-12-20",
+    seen: { platform_left_date: "2026-12-20" },
+  });
+  // Còn làm mà sót ngày nghỉ cũ → không nhận.
+  assert.equal(platformDateChanges(local(), st({ ...same, left_date: "2026-12-20" })), null);
+  // Trạng thái lạ → không đụng.
+  assert.equal(platformDateChanges(local({ left: "2026-12-20", platform_left: "2026-12-20" }), st({ ...same, status: "probation", left_date: null })), null);
+  // HR đã nhập tay trùng ngày → chỉ ghi dấu.
+  assert.deepEqual(platformDateChanges(local({ left: "2026-12-20" }), st({ ...same, status: "inactive", left_date: "2026-12-20" })), { seen: { platform_left_date: "2026-12-20" } });
+  // Đã nhận rồi, HR sửa ở /hr, Platform không đổi → giữ ngày HR.
+  assert.equal(platformDateChanges(local({ left: "2026-12-22", platform_left: "2026-12-20" }), st({ ...same, status: "inactive", left_date: "2026-12-20" })), null);
+  // Bấm nhầm nghỉ rồi bật lại đang làm.
+  assert.deepEqual(platformDateChanges(local({ left: "2026-12-20", platform_left: "2026-12-20" }), st({ ...same, left_date: null })), { left_date: null, seen: { platform_left_date: null } });
+  // Ngày nghỉ HR tự nhập khác ngày Platform từng ghi → không xoá hộ.
+  assert.deepEqual(platformDateChanges(local({ left: "2026-12-22", platform_left: "2026-12-20" }), st({ ...same, left_date: null })), { seen: { platform_left_date: null } });
 });
