@@ -6985,3 +6985,5 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Sếp OK → ĐÃ DEPLOY 14abb9e (CI OK). Prod: mở hồ sơ Ngọc → 07/12, hạn trả 03/12 → 07/12, lịch sử ghi "Platform". Cron VPS 12:00 chạy code mới: errors 0, platform_dates 0 (không ai lệch nữa).
 - Rà bảo mật tự động nêu: người có quyền trả sửa được hạn khoản đã duyệt để lách chốt "nghỉ trước hạn" → vá + test, ĐÃ DEPLOY 509f74d (CI OK, 4 trang 200).
 - Next Step: chờ Platform trả `left_date`; có rồi thì mở hồ sơ Chu Hà My kiểm ngày nghỉ tự điền.
+- 16:02 sếp nhờ nhắn HR Phương → 2 comment tag Phương bằng tài khoản TD Games Assistant: hồ sơ Chu Hà My (nhập ngày nghỉ việc), hồ sơ Nguyễn Quốc Trung (hỏi `thuy-dien`, `dieu-anh` là ai + level của Trung và Ngọc; dặn KHOAN bấm "Tính lại").
+- Sếp muốn hoa hồng giới thiệu khác theo level (hiện nội bộ 2tr mọi level, headhunter chưa có mức). Đề xuất: 3 nhóm như thưởng HR, sếp chọn level từng ca. CHƯA code — chờ sếp cho mức Intern / Junior-Mid / Senior, headhunter có chia level không, và loại của 2 mã trên.
