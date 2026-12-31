@@ -5,6 +5,7 @@ import { findRefConflict, normalizeRefCode, parseRefCodes, resolveRefOwner } fro
 import type { HrRole, PermissionKey } from "./hr-permissions.ts";
 import type { RecipientStaff } from "./hr-notify-recipients.ts";
 import { isValidDate } from "./offer-letter.ts";
+import { HR_BONUS_LEVELS, HR_LEVEL_LABEL, isHrBonusLevel, type HrBonusLevel } from "./recruit-level.ts";
 
 export type CommissionKind = "internal" | "external";
 /** Loại trên dòng khoản: thêm "hr" = thưởng tuyển dụng HR (sếp chốt từng ca, xem hr-bonus.ts). */
@@ -13,16 +14,21 @@ export type PayoutStatus = "upcoming" | "due" | "approved" | "paid" | "cancelled
 export type AmountIssue = "no_rule" | "no_salary";
 /** Mốc trả: đủ N tháng, hoặc đủ N ngày (có `days`, khi đó months = 0). Khoá `days` chỉ có ở mốc theo ngày → rule_key cũ không đổi. */
 export type ScheduleStep = { months: number; percent: number; days?: number };
-export type CommissionAmount = { type: "fixed"; vnd: number } | { type: "salary_multiple"; multiple: number };
+/** by_level chỉ có ở mặc định công ty của giới thiệu nội bộ; ra số tiền khi hồ sơ đã chọn level (applyLevel). */
+export type CommissionAmount =
+  | { type: "fixed"; vnd: number }
+  | { type: "salary_multiple"; multiple: number }
+  | { type: "by_level"; levels: Record<HrBonusLevel, number> };
 export type CommissionRule = { amount: CommissionAmount; schedule: ScheduleStep[] };
 export type DefaultRules = Record<CommissionKind, CommissionRule | null>;
 
 /** app_settings key lưu mặc định công ty. */
 export const REFERRAL_DEFAULTS_KEY = "referral_default_rules";
 
+/** Nội bộ theo level 500k / 1 triệu / 2 triệu (Sếp chốt 31/12, thay mức chung 2 triệu). Headhunter đặt theo từng job. */
 export const DEFAULT_RULES: DefaultRules = {
   internal: {
-    amount: { type: "fixed", vnd: 2_000_000 },
+    amount: { type: "by_level", levels: { intern: 500_000, junior_mid: 1_000_000, senior: 2_000_000 } },
     schedule: [{ months: 1, percent: 50 }, { months: 2, percent: 50 }],
   },
   external: null,
@@ -47,8 +53,11 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Đọc quy tắc từ JSON: hợp lệ → quy tắc chuẩn hoá (lịch sắp tăng theo months); sai → { error } tiếng Việt. */
-export function parseRule(v: unknown): CommissionRule | { error: string } {
+/**
+ * Đọc quy tắc từ JSON: hợp lệ → quy tắc chuẩn hoá (lịch sắp tăng theo months); sai → { error } tiếng Việt.
+ * allowLevels: chỉ nơi đọc mặc định nội bộ mới nhận mức theo level.
+ */
+export function parseRule(v: unknown, allowLevels = false): CommissionRule | { error: string } {
   if (!isRecord(v)) return { error: "Quy tắc không hợp lệ" };
   const a = v.amount;
   if (!isRecord(a)) return { error: "Thiếu số tiền hoa hồng" };
@@ -65,6 +74,16 @@ export function parseRule(v: unknown): CommissionRule | { error: string } {
     const multiple = Math.round(a.multiple * 100) / 100;
     if (multiple <= 0) return { error: `Hệ số lương phải lớn hơn 0 và không quá ${MAX_MULTIPLE}` };
     amount = { type: "salary_multiple", multiple };
+  } else if (a.type === "by_level" && allowLevels) {
+    const levels = {} as Record<HrBonusLevel, number>;
+    for (const k of HR_BONUS_LEVELS) {
+      const vnd = isRecord(a.levels) ? a.levels[k] : undefined;
+      if (typeof vnd !== "number" || !Number.isInteger(vnd) || vnd < 1 || vnd > MAX_VND) {
+        return { error: `${HR_LEVEL_LABEL[k]}: số tiền phải là số nguyên từ 1 đến 1.000.000.000 đồng` };
+      }
+      levels[k] = vnd;
+    }
+    amount = { type: "by_level", levels };
   } else {
     return { error: "Loại số tiền phải là cố định hoặc theo lương" };
   }
@@ -113,7 +132,7 @@ export function parseDefaultRules(v: unknown): DefaultRules {
   const one = (kind: CommissionKind): CommissionRule | null => {
     if (!(kind in src)) return DEFAULT_RULES[kind];
     if (src[kind] === null) return null;
-    const r = parseRule(src[kind]);
+    const r = parseRule(src[kind], kind === "internal");
     return "error" in r ? DEFAULT_RULES[kind] : r;
   };
   return { internal: one("internal"), external: one("external") };
@@ -170,9 +189,21 @@ export function computeAmount(
 ): { amount: number | null; issue: AmountIssue | null } {
   if (!rule) return { amount: null, issue: "no_rule" };
   if (rule.amount.type === "fixed") return { amount: rule.amount.vnd, issue: null };
+  if (rule.amount.type === "by_level") return { amount: null, issue: "no_rule" }; // chưa chọn level (needsLevel)
   if (baseSalary === null || !(baseSalary > 0)) return { amount: null, issue: "no_salary" };
   // Số nguyên (multiple có ≤ 2 chữ số thập phân) — tránh sai số float làm hụt 1 đồng.
   return { amount: Math.floor((Math.round(rule.amount.multiple * 100) * baseSalary) / 100), issue: null };
+}
+
+/** Mức theo level + level đã chọn → số tiền cố định (cũng là snapshot lưu trên khoản). Chưa chọn / quy tắc khác → giữ nguyên. */
+export function applyLevel(rule: CommissionRule | null, level: HrBonusLevel | null): CommissionRule | null {
+  if (rule?.amount.type !== "by_level" || !level) return rule;
+  return { amount: { type: "fixed", vnd: rule.amount.levels[level] }, schedule: rule.schedule };
+}
+
+/** Khoản chưa có tiền vì chưa chọn level: có quy tắc (rule_key) mà chưa ra số. Chưa đặt mức thì rule_key null. */
+export function needsLevel(p: { status: PayoutStatus; amount: number | null; amount_issue: AmountIssue | null; rule_key: string | null }): boolean {
+  return (p.status === "upcoming" || p.status === "due") && p.amount === null && p.amount_issue === "no_rule" && p.rule_key !== null;
 }
 
 /** Trạng thái hiển thị: upcoming đã tới hạn (≤ hôm nay) → due (phòng cron lỗi). */
@@ -300,7 +331,11 @@ export type PayoutLite = {
 /** Khoá ổn định của quy tắc (snapshot so sánh giữa các lần sinh); null → null. */
 export function ruleKey(rule: CommissionRule | null): string | null {
   if (!rule) return null;
-  const a = rule.amount.type === "fixed" ? { type: "fixed", vnd: rule.amount.vnd } : { type: "salary_multiple", multiple: rule.amount.multiple };
+  const x = rule.amount;
+  const a =
+    x.type === "fixed" ? { type: "fixed", vnd: x.vnd }
+    : x.type === "salary_multiple" ? { type: "salary_multiple", multiple: x.multiple }
+    : { type: "by_level", levels: Object.fromEntries(HR_BONUS_LEVELS.map((l) => [l, x.levels[l]])) };
   const schedule = [...rule.schedule].sort((x, y) => stepRank(x) - stepRank(y))
     .map((x) => ({ months: x.months, percent: x.percent, ...(x.days !== undefined ? { days: x.days } : {}) }));
   return JSON.stringify({ amount: a, schedule });
@@ -496,7 +531,7 @@ export function checkPayoutAction(
       if (actor.platformLeft) return state(PLATFORM_LEFT_MSG);
       if (leftBeforeDue) return state(LEFT_BEFORE_DUE_MSG);
       if (effectiveStatus(p, today) !== "due") return state("Khoản chưa đến hạn hoặc không ở trạng thái chờ xác nhận");
-      if (p.amount === null) return state("Khoản chưa có số tiền — hãy đặt mức hoa hồng trước");
+      if (p.amount === null) return state("Khoản chưa có số tiền — hãy đặt mức hoặc chọn level trước");
       return null;
     case "cancel":
       if (!perms.has("referrals.manage")) return forbidden("Bạn không có quyền huỷ khoản hoa hồng");
@@ -705,12 +740,14 @@ export function payoutNeedsAttention(status: PayoutStatus, offerStatus: string |
   return status === "approved" && offerStatus !== "accepted";
 }
 
+export type AppReferralPatch = { referred_by?: string | null; start_date?: string | null; left_date?: string | null; level?: HrBonusLevel; recalc?: true };
+
 /** Đọc body PATCH hồ sơ (tab Hoa hồng); key lạ bỏ qua, cần ít nhất 1 thao tác. */
 export function parseAppReferralPatch(
   v: unknown,
-): { referred_by?: string | null; start_date?: string | null; left_date?: string | null; recalc?: true } | { error: string } {
+): AppReferralPatch | { error: string } {
   if (!isRecord(v)) return { error: "Yêu cầu không hợp lệ" };
-  const out: { referred_by?: string | null; start_date?: string | null; left_date?: string | null; recalc?: true } = {};
+  const out: AppReferralPatch = {};
   if (v.referred_by !== undefined) {
     if (v.referred_by !== null && typeof v.referred_by !== "string") return { error: "Mã người giới thiệu không hợp lệ" };
     out.referred_by = normalizeRefCode(v.referred_by);
@@ -720,6 +757,10 @@ export function parseAppReferralPatch(
     if (x === undefined) continue;
     if (x !== null && (typeof x !== "string" || !isValidDate(x))) return { error: k === "start_date" ? "Ngày đi làm không hợp lệ" : "Ngày nghỉ việc không hợp lệ" };
     out[k] = x;
+  }
+  if (v.level !== undefined) {
+    if (!isHrBonusLevel(v.level)) return { error: "Level không hợp lệ" };
+    out.level = v.level;
   }
   if (v.recalc !== undefined) {
     if (v.recalc !== true) return { error: "recalc chỉ nhận true" };

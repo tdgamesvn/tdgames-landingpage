@@ -3,8 +3,8 @@
 // Dùng chung cho tab Hoa hồng: kiểu dữ liệu API, định dạng tiền, ô nhập quy tắc (RuleEditor).
 
 import { useState } from "react";
-import { milestoneLabel, parseRule, type CommissionKind, type CommissionRule, type PayoutKind, type ScheduleStep } from "@/lib/referral-commission";
-import type { WorkState } from "@/lib/hr-bonus";
+import { DEFAULT_RULES, milestoneLabel, parseRule, type CommissionKind, type CommissionRule, type PayoutKind, type ScheduleStep } from "@/lib/referral-commission";
+import { HR_BONUS_LEVELS, HR_LEVEL_LABEL, type HrBonusLevel, type WorkState } from "@/lib/hr-bonus";
 import type { PayoutView } from "@/lib/referral-store";
 import { formatVnd } from "@/lib/offer-letter";
 
@@ -39,8 +39,41 @@ export const viDate = (ymd: string | null) => (ymd ? `${ymd.slice(8, 10)}/${ymd.
 export function scheduleText(steps: ScheduleStep[]): string {
   return steps.map((s) => `${s.percent}% ${milestoneLabel(s.months, s.days).toLowerCase()}`).join(", ");
 }
-export const ruleText = (r: CommissionRule) =>
-  `${r.amount.type === "fixed" ? money(r.amount.vnd) : `${r.amount.multiple} × lương tháng`} · ${scheduleText(r.schedule)}`;
+function amountText(a: CommissionRule["amount"]): string {
+  if (a.type === "fixed") return money(a.vnd);
+  if (a.type === "salary_multiple") return `${a.multiple} × lương tháng`;
+  return HR_BONUS_LEVELS.map((l) => `${HR_LEVEL_LABEL[l]} ${money(a.levels[l])}`).join(", ");
+}
+export const ruleText = (r: CommissionRule) => `${amountText(r.amount)} · ${scheduleText(r.schedule)}`;
+
+/** Mức của từng level; null khi không rõ (chỉ hiện tên level). */
+export type LevelAmounts = Record<HrBonusLevel, number> | null;
+
+/** Chọn level của ứng viên → tính hoa hồng giới thiệu nội bộ. Chỉ ghi khi bấm Lưu. */
+export function LevelPicker(p: { name: string; saved: HrBonusLevel | null; amounts: LevelAmounts; busy: boolean; onSave: (l: HrBonusLevel) => void }) {
+  const [val, setVal] = useState<HrBonusLevel | "">(p.saved ?? "");
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <select className={inputCls} value={val} disabled={p.busy} aria-label={`Level của ${p.name}`} onChange={(e) => setVal(e.target.value as HrBonusLevel | "")}>
+        {!p.saved && <option value="">Chọn level</option>}
+        {HR_BONUS_LEVELS.map((l) => <option key={l} value={l}>{HR_LEVEL_LABEL[l]}{p.amounts ? `: ${money(p.amounts[l])}` : ""}</option>)}
+      </select>
+      {val !== "" && val !== p.saved && (
+        <button
+          type="button"
+          disabled={p.busy}
+          className="hr-secondary-btn hr-secondary-btn--sm"
+          onClick={() => {
+            if (p.saved && !confirm("Các khoản chưa duyệt sẽ được tính lại theo level mới. Tiếp tục?")) return;
+            p.onSave(val);
+          }}
+        >
+          Lưu level
+        </button>
+      )}
+    </span>
+  );
+}
 
 /** Platform báo còn làm hay đã nghỉ. Không hiện gì khi còn làm hoặc đã có ngày nghỉ. */
 export function PlatformNote({ state, left }: { state: WorkState | null; left: boolean }) {
@@ -75,8 +108,9 @@ export async function callJson(
 }
 
 type Draft = {
-  type: "fixed" | "salary_multiple";
+  type: CommissionRule["amount"]["type"];
   vnd: string;
+  levels: Record<HrBonusLevel, string>;
   multiple: string;
   steps: StepDraft[];
 };
@@ -123,7 +157,10 @@ export function StepsEditor({ steps, disabled, onChange }: { steps: StepDraft[];
 }
 
 function toDraft(v: CommissionRule | null): Draft {
+  // Chuyển từ mức chung sang theo level: điền sẵn mức mặc định của công ty.
+  const a = v?.amount.type === "by_level" ? v.amount : DEFAULT_RULES.internal?.amount;
   return {
+    levels: Object.fromEntries(HR_BONUS_LEVELS.map((l) => [l, a?.type === "by_level" ? String(a.levels[l]) : ""])) as Draft["levels"],
     type: v?.amount.type ?? "fixed",
     vnd: v?.amount.type === "fixed" ? String(v.amount.vnd) : "",
     multiple: v?.amount.type === "salary_multiple" ? String(v.amount.multiple) : "",
@@ -133,13 +170,17 @@ function toDraft(v: CommissionRule | null): Draft {
 
 function draftToRaw(d: Draft) {
   return {
-    amount: d.type === "fixed" ? { type: "fixed", vnd: toNum(d.vnd) } : { type: "salary_multiple", multiple: toNum(d.multiple) },
+    amount:
+      d.type === "fixed" ? { type: "fixed", vnd: toNum(d.vnd) }
+      : d.type === "salary_multiple" ? { type: "salary_multiple", multiple: toNum(d.multiple) }
+      : { type: "by_level", levels: Object.fromEntries(HR_BONUS_LEVELS.map((l) => [l, toNum(d.levels[l])])) },
     schedule: stepsToRaw(d.steps),
   };
 }
 
 /**
- * Quy tắc hoa hồng: cố định VND | hệ số lương + danh sách mốc {tháng hoặc ngày, %}. fixedOnly: chỉ số tiền cố định (thưởng HR). Báo lỗi parseRule tại chỗ.
+ * Quy tắc hoa hồng: cố định VND | hệ số lương + danh sách mốc {tháng hoặc ngày, %}. fixedOnly: chỉ số tiền cố định (thưởng HR).
+ * allowLevels: thêm cách "Theo level" (chỉ mặc định nội bộ). Báo lỗi parseRule tại chỗ.
  * Hợp lệ → onChange(rule). Không hợp lệ → không gọi onChange, gọi onInvalid(lỗi) để nơi lưu chặn nút Lưu.
  * Giá trị khởi tạo đọc 1 lần (đổi `key` ở nơi dùng để nạp lại).
  */
@@ -150,6 +191,7 @@ export function RuleEditor(p: {
   disabled?: boolean;
   emptyLabel?: string;
   fixedOnly?: boolean;
+  allowLevels?: boolean;
   onInvalid?: (msg: string | null) => void;
 }) {
   const [enabled, setEnabled] = useState(p.value !== null || !p.allowEmpty);
@@ -163,7 +205,7 @@ export function RuleEditor(p: {
       p.onChange(null);
       return;
     }
-    const r = parseRule(draftToRaw(nd));
+    const r = parseRule(draftToRaw(nd), p.allowLevels);
     if ("error" in r) {
       setErr(r.error);
       p.onInvalid?.(r.error);
@@ -205,9 +247,10 @@ export function RuleEditor(p: {
               <select className={inputCls} disabled={dis} value={d.type} onChange={(e) => upd({ ...d, type: e.target.value as Draft["type"] })} aria-label="Cách tính">
                 <option value="fixed">Số tiền cố định</option>
                 <option value="salary_multiple">Hệ số lương</option>
+                {p.allowLevels && <option value="by_level">Theo level</option>}
               </select>
             )}
-            {d.type === "fixed" ? (
+            {d.type === "by_level" ? null : d.type === "fixed" ? (
               <label className="flex items-center gap-1.5 text-[13px] text-white/60">
                 <input className={`${inputCls} w-36`} inputMode="numeric" disabled={dis} value={d.vnd} onChange={(e) => upd({ ...d, vnd: e.target.value.replace(/[^\d]/g, "") })} placeholder="2000000" aria-label="Số tiền VND" />
                 {d.vnd && Number(d.vnd) > 0 ? <span className="text-white/40">= {money(Number(d.vnd))}</span> : "VND"}
@@ -219,6 +262,17 @@ export function RuleEditor(p: {
               </label>
             )}
           </div>
+          {d.type === "by_level" && (
+            <div className="space-y-1.5">
+              {HR_BONUS_LEVELS.map((l) => (
+                <label key={l} className="flex flex-wrap items-center gap-2 text-[13px] text-white/60">
+                  <span className="w-44">{HR_LEVEL_LABEL[l]}</span>
+                  <input className={`${inputCls} w-36`} inputMode="numeric" disabled={dis} value={d.levels[l]} onChange={(e) => upd({ ...d, levels: { ...d.levels, [l]: e.target.value.replace(/[^\d]/g, "") } })} />
+                  {Number(d.levels[l]) > 0 && <span className="text-white/40">= {money(Number(d.levels[l]))}</span>}
+                </label>
+              ))}
+            </div>
+          )}
           <StepsEditor steps={d.steps} disabled={dis} onChange={(steps) => upd({ ...d, steps })} />
           {err && <p role="alert" className="text-[12px] text-red-400">{err}</p>}
         </>

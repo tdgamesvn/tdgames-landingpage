@@ -162,10 +162,11 @@ test("placementNotes: ai đổi ngày đi làm / ngày nghỉ / mã; dòng lạ 
     placementNotes([
       { at, by: "HR A", field: "left_date", old: null, new: "2026-12-20" },
       { at, by: "HR A", field: "referred_by", old: "a", new: null },
+      { at, by: "HR A", field: "level", old: null, new: "junior_mid" },
       { at, by: "HR A", field: "khac", old: 1, new: 2 },
       null,
     ]),
-    ["Ngày nghỉ đổi từ trống sang 20/12/2026 (HR A, 31/12/2026)", "Mã giới thiệu đổi từ a sang trống (HR A, 31/12/2026)"],
+    ["Ngày nghỉ đổi từ trống sang 20/12/2026 (HR A, 31/12/2026)", "Mã giới thiệu đổi từ a sang trống (HR A, 31/12/2026)", "Level đổi từ trống sang Junior / Mid (HR A, 31/12/2026)"],
   );
   assert.deepEqual(placementNotes(undefined), []);
 });

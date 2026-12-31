@@ -35,6 +35,8 @@ import {
   type ReferrerLite,
   type StaffLite,
   computeAmount,
+  applyLevel,
+  needsLevel,
   effectiveStatus,
   parseDefaultRules,
   referralNotifyTargets,
@@ -53,6 +55,9 @@ const checkPayoutAction = (
   today: string, accepted: boolean, actor: Partial<PayoutGuard> = {},
 ) => guardPayoutAction(perms, p, a, today, accepted, { boss: false, self: false, hrBeneficiary: false, platformLeft: false, leftDate: null, ...actor });
 
+// Mức chung một số tiền (mặc định nội bộ trước 31/12; job / người giới thiệu vẫn đặt được).
+const R: CommissionRule = { amount: { type: "fixed", vnd: 2_000_000 }, schedule: [{ months: 1, percent: 50 }, { months: 2, percent: 50 }] };
+
 test("addMonthsClamped: kẹp cuối tháng, nhuận, qua năm", () => {
   assert.equal(addMonthsClamped("2026-01-31", 1), "2026-02-28");
   assert.equal(addMonthsClamped("2028-01-31", 1), "2028-02-29");
@@ -68,7 +73,7 @@ test("splitSchedule: làm tròn xuống, dư vào mốc cuối, sắp theo month
   assert.deepEqual(splitSchedule(null, [{ months: 0, percent: 100 }]), [{ months: 0, percent: 100, amount: null }]);
 });
 test("computeAmount", () => {
-  assert.deepEqual(computeAmount(DEFAULT_RULES.internal, null), { amount: 2_000_000, issue: null });
+  assert.deepEqual(computeAmount(R, null), { amount: 2_000_000, issue: null });
   const sm = (m: number): CommissionRule => ({ amount: { type: "salary_multiple", multiple: m }, schedule: [{ months: 2, percent: 100 }] });
   assert.deepEqual(computeAmount(sm(1), 15_000_000), { amount: 15_000_000, issue: null });
   assert.deepEqual(computeAmount(sm(0.5), 15_000_001), { amount: 7_500_000, issue: null });
@@ -142,7 +147,6 @@ test("unknownRefCodes: bỏ mã tài khoản + mã referrer (kể cả ngừng),
     [{ code: "dieu-anh", count: 2 }, { code: "cat-tuong", count: 1 }, { code: "freelancer", count: 1 }]);
 });
 
-const R = DEFAULT_RULES.internal!;
 test("planPayouts: sinh 2 mốc theo ngày đi làm", () => {
   const k = ruleKey(R);
   assert.deepEqual(planPayouts({ existing: [], rule: R, baseSalary: null, startDate: "2026-01-31", leftDate: null, replaceOpen: false }).inserts, [
@@ -311,7 +315,61 @@ test("filterPayouts + tổng theo bộ lọc", () => {
   assert.deepEqual(referrerTotals(rows).get("user:u-thao"), { paid: 0, outstanding: 500_000 });
   assert.deepEqual(referrerTotals([{ status: "cancelled", amount: 5, referrer_id: "x", hr_user_id: null }]).get("x"), { paid: 0, outstanding: 0 });
 });
+test("mặc định nội bộ theo level (Sếp chốt 31/12); headhunter không có mức chung", () => {
+  assert.deepEqual(DEFAULT_RULES, {
+    internal: {
+      amount: { type: "by_level", levels: { intern: 500_000, junior_mid: 1_000_000, senior: 2_000_000 } },
+      schedule: [{ months: 1, percent: 50 }, { months: 2, percent: 50 }],
+    },
+    external: null,
+  });
+});
+test("parseRule: mức theo level chỉ nhận ở mặc định nội bộ, đủ 3 level", () => {
+  const D = DEFAULT_RULES.internal!;
+  assert.deepEqual(parseRule(D, true), D);
+  assert.ok("error" in parseRule(D)); // mức theo job, mức riêng của người giới thiệu, thưởng HR
+  for (const levels of [undefined, {}, { intern: 1, junior_mid: 1 }, { intern: 1, junior_mid: 1, senior: 0 }, { intern: 1, junior_mid: 1.5, senior: 1 }]) {
+    assert.ok("error" in parseRule({ ...D, amount: { type: "by_level", levels } }, true));
+  }
+  const saved = { internal: { ...D, amount: { type: "by_level", levels: { intern: 1, junior_mid: 2, senior: 3 } } }, external: D };
+  assert.deepEqual(parseDefaultRules(JSON.stringify(saved)), { internal: saved.internal, external: null }); // headhunter không nhận theo level
+  assert.deepEqual(parseDefaultRules({ internal: R, external: null }).internal, R); // vẫn đặt lại một mức chung được
+});
+test("applyLevel: có level → số tiền cố định; chưa chọn / quy tắc khác → giữ nguyên", () => {
+  const D = DEFAULT_RULES.internal!;
+  assert.deepEqual((["intern", "junior_mid", "senior"] as const).map((l) => computeAmount(applyLevel(D, l), null).amount), [500_000, 1_000_000, 2_000_000]);
+  assert.equal(ruleKey(applyLevel(D, "senior")), ruleKey(R));
+  assert.equal(applyLevel(D, null), D);
+  assert.equal(applyLevel(R, "intern"), R); // mức riêng của job / người giới thiệu không bị level đổi
+  assert.equal(applyLevel(null, "intern"), null);
+  assert.deepEqual(computeAmount(D, null), { amount: null, issue: "no_rule" });
+});
+test("theo level: chưa chọn → đủ 2 đợt nhưng chưa có tiền, không duyệt được; chọn xong tính lại đúng tiền và hạn", () => {
+  const D = DEFAULT_RULES.internal!;
+  const base = { baseSalary: null, startDate: "2026-12-08", leftDate: null };
+  const first = planPayouts({ ...base, existing: [], rule: applyLevel(D, null), replaceOpen: false }).inserts;
+  assert.deepEqual(first.map((x) => [x.milestone_months, x.amount, x.due_date]), [[1, null, "2027-01-08"], [2, null, "2027-02-08"]]);
+  assert.ok(first.every((x) => needsLevel({ ...x, status: "upcoming" })));
+  assert.equal(checkPayoutAction(HR, { status: "due", due_date: "2027-01-08", amount: null }, { action: "approve" }, "2027-01-08", true)?.code, "state");
+  const existing: PayoutLite[] = first.map((x, n) => ({ id: `p${n}`, status: "upcoming" as const, ...x }));
+  const next = planPayouts({ ...base, existing, rule: applyLevel(D, "junior_mid"), replaceOpen: true });
+  assert.deepEqual(next.deleteIds, ["p0", "p1"]);
+  assert.deepEqual(next.inserts.map((x) => [x.amount, x.amount_issue, x.due_date]), [[500_000, null, "2027-01-08"], [500_000, null, "2027-02-08"]]);
+  // Đợt 1 đã duyệt theo Junior/Mid mà đổi sang Senior → không tự sinh thêm, cần xử lý tay.
+  const locked: PayoutLite[] = [{ id: "a", milestone_months: 1, status: "approved", due_date: "2027-01-08", rule_key: ruleKey(applyLevel(D, "junior_mid")) }];
+  assert.equal(planPayouts({ ...base, existing: locked, rule: applyLevel(D, "senior"), replaceOpen: true }).needsManual, true);
+});
+test("needsLevel: phân biệt với chưa đặt mức, đã có tiền, đã huỷ", () => {
+  const k = ruleKey(DEFAULT_RULES.internal);
+  assert.equal(needsLevel({ status: "due", amount: null, amount_issue: "no_rule", rule_key: k }), true);
+  assert.equal(needsLevel({ status: "due", amount: null, amount_issue: "no_rule", rule_key: null }), false); // chưa phân loại / chưa đặt mức
+  assert.equal(needsLevel({ status: "due", amount: null, amount_issue: "no_salary", rule_key: k }), false);
+  assert.equal(needsLevel({ status: "due", amount: 5, amount_issue: null, rule_key: k }), false);
+  assert.equal(needsLevel({ status: "cancelled", amount: null, amount_issue: "no_rule", rule_key: k }), false);
+});
 test("parseAppReferralPatch", () => {
+  assert.deepEqual(parseAppReferralPatch({ level: "junior_mid" }), { level: "junior_mid" });
+  for (const level of [null, "", "ceo", 1]) assert.ok("error" in parseAppReferralPatch({ level }));
   assert.deepEqual(parseAppReferralPatch({ start_date: "2026-11-02" }), { start_date: "2026-11-02" });
   assert.deepEqual(parseAppReferralPatch({ left_date: null, recalc: true }), { left_date: null, recalc: true });
   assert.ok("error" in parseAppReferralPatch({ start_date: "02/11/2026" }));

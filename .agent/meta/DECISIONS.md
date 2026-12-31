@@ -461,3 +461,10 @@ Spec `docs/superpowers/specs/2026-12-31-hr-bonus-propose-design.md`.
 - 15 ngày / 60 ngày tính theo ngày lịch.
 - "Đợt bỏ qua" tính theo ngày HR gửi, không theo ngày Sếp duyệt: đợt mới đủ ngày trong lúc chờ vẫn được sinh.
 - E2E dùng chung DB prod: KHÔNG bật cấu hình có cron đọc (vd. `hr_recruit_bonus`) khi đang có hồ sơ test. GitHub schedule chạy trễ bất kỳ giờ nào, 31/12 đã nhắc thật ra Discord với tên hồ sơ test.
+
+## 2026-12-31 — Hoa hồng giới thiệu nội bộ theo level (Sếp chốt "A")
+- Intern 500k · Junior/Mid 1 triệu · Senior/Lead/Manager 2 triệu, thay mức chung 2 triệu. Lịch vẫn 50% đủ 1 tháng + 50% đủ 2 tháng. Headhunter không có mức chung, đặt theo từng job.
+- Kiểu số tiền mới `by_level` chỉ có ở mặc định công ty của nội bộ (`parseRule(v, true)`); mức theo job, mức riêng của người giới thiệu và thưởng HR không nhận. Hai loại mức riêng đó không bị level đổi.
+- Level nằm trên hồ sơ (`referral_placements.level`), HR hoặc Sếp chọn, có ghi lịch sử; khoản của tài khoản HR hoặc của chính người chọn thì chỉ Sếp. Chưa chọn → khoản vẫn sinh đủ đợt nhưng chưa có tiền, không duyệt được. Có khoản đã duyệt / đã trả → không đổi level.
+- Khoản lưu snapshot đã quy ra số tiền cố định, nên đổi mức sau này không đổi khoản cũ.
+- "Chưa chọn level" không thêm giá trị `amount_issue` mới (CHECK cần DROP): nhận ra bằng `amount_issue = no_rule` mà `rule_key` khác null (`needsLevel`).

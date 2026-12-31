@@ -13,6 +13,7 @@ import { vnDateKey } from "./interview-schedule";
 import {
   NEEDS_MANUAL_REASON,
   REFERRAL_DEFAULTS_KEY,
+  applyLevel,
   approvedBaseSalary,
   cancelOnLeave,
   effectiveStatus,
@@ -22,6 +23,7 @@ import {
   isCommissionable,
   isSelfPayout,
   milestoneLabel,
+  needsLevel,
   payoutNeedsAttention,
   parseDefaultRules,
   parseRule,
@@ -38,7 +40,7 @@ import {
   type ReferrerLite,
   type StaffLite,
 } from "./referral-commission.ts";
-import { isHrBeneficiary, isLeftUnconfirmed, placementNotes, type WorkState } from "./hr-bonus.ts";
+import { isHrBeneficiary, isHrBonusLevel, isLeftUnconfirmed, placementNotes, type HrBonusLevel, type WorkState } from "./hr-bonus.ts";
 
 export type PayoutRow = {
   id: string;
@@ -72,6 +74,8 @@ export type Placement = {
   start_date: string | null;
   start_confirmed: boolean;
   left_date: string | null;
+  /** Level lúc nhận việc, HR / Sếp chọn; quyết định hoa hồng giới thiệu nội bộ. */
+  level: HrBonusLevel | null;
   history: unknown[];
   needs_manual: boolean;
   needs_manual_reason: string | null;
@@ -123,7 +127,7 @@ export async function loadJobRules(jobId: string): Promise<Partial<Record<Commis
 export async function loadPlacement(appId: string): Promise<Placement | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("referral_placements")
-    .select("start_date, start_confirmed, left_date, history, needs_manual, needs_manual_reason")
+    .select("start_date, start_confirmed, left_date, level, history, needs_manual, needs_manual_reason")
     .eq("application_id", appId)
     .maybeSingle();
   if (error) throw new Error(`loadPlacement: ${error.message}`);
@@ -132,6 +136,7 @@ export async function loadPlacement(appId: string): Promise<Placement | null> {
     start_date: data.start_date ?? null,
     start_confirmed: data.start_confirmed === true,
     left_date: data.left_date ?? null,
+    level: isHrBonusLevel(data.level) ? data.level : null,
     history: Array.isArray(data.history) ? data.history : [],
     needs_manual: data.needs_manual === true,
     needs_manual_reason: (data.needs_manual_reason as string | null) ?? null,
@@ -179,13 +184,14 @@ export async function syncApplicationPayouts(
   if (!b) return none("no_referrer");
 
   const jobRules = app.job_id ? await loadJobRules(app.job_id) : {};
-  const { rule, source } = pickRule(b, jobRules, basics.defaults);
+  const picked = pickRule(b, jobRules, basics.defaults);
+  const placement = await loadPlacement(appId);
+  const rule = applyLevel(picked.rule, placement?.level ?? null);
 
   let baseSalary: number | null = null;
   if (rule?.amount.type === "salary_multiple") baseSalary = approvedBaseSalary(await loadOfferLetterRow(appId));
 
   const start = await effectiveStartDate(appId);
-  const placement = await loadPlacement(appId);
   const existingRows = await loadPayouts(appId);
   // Đã chốt thưởng HR → không sinh thêm hoa hồng, không đụng các đợt của HR.
   if (existingRows.some((p) => p.beneficiary_kind === "hr" && p.status !== "cancelled")) return none("hr_bonus");
@@ -236,7 +242,7 @@ export async function syncApplicationPayouts(
       amount_edited: false,
       rule_key: d.rule_key,
       rule_snapshot: rule,
-      rule_source: source,
+      rule_source: picked.source,
       due_date: d.due_date,
       status: "upcoming",
     });
@@ -326,6 +332,11 @@ export type PayoutView = Omit<PayoutRow, "status" | "edits"> & {
   work_state: WorkState | null;
   /** Platform báo đã nghỉ mà chưa có ngày nghỉ → không duyệt / trả được. */
   platform_left: boolean;
+  /** Level đã chọn trên hồ sơ; needs_level = mức theo level mà chưa chọn nên chưa có số tiền. */
+  level: HrBonusLevel | null;
+  needs_level: boolean;
+  /** Cấp bậc ghi trên job (chữ tự do, vd. "Junior - Senior") để gợi ý lúc chọn level. */
+  job_level: string;
 };
 
 export type PayoutActor = { id: string | null; ref_codes: string[] | null };
@@ -346,12 +357,12 @@ async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActo
   const jobIds = [...new Set(rows.map((r) => r.job_id).filter((x): x is string => !!x))];
   const [appRes, jobRes] = await Promise.all([
     db.from("applications").select("id, full_name, offer_status, referred_by").in("id", appIds),
-    jobIds.length ? db.from("jobs").select("id, title").in("id", jobIds) : Promise.resolve({ data: [], error: null }),
+    jobIds.length ? db.from("jobs").select("id, title, level").in("id", jobIds) : Promise.resolve({ data: [], error: null }),
   ]);
   if (appRes.error) throw new Error(`toPayoutViews.apps: ${appRes.error.message}`);
   if (jobRes.error) throw new Error(`toPayoutViews.jobs: ${jobRes.error.message}`);
   const apps = new Map((appRes.data ?? []).map((a) => [a.id as string, a as { full_name: string | null; offer_status: string | null; referred_by: string | null }]));
-  const jobs = new Map((jobRes.data ?? []).map((j) => [j.id as string, String(j.title ?? "")]));
+  const jobs = new Map((jobRes.data ?? []).map((j) => [j.id as string, { title: String(j.title ?? ""), level: String(j.level ?? "") }]));
   const refIds = [...new Set(rows.map((r) => r.referrer_id).filter((x): x is string => !!x))];
   const refRes = refIds.length
     ? await db.from("referrers").select("id, bank_changed_at, bank_changed_by, hr_user_id").in("id", refIds)
@@ -360,13 +371,13 @@ async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActo
   const banks = new Map((refRes.data ?? []).map((x) => [x.id as string, x as { bank_changed_at: string | null; bank_changed_by: string | null; hr_user_id: string | null }]));
   const nowMs = Date.now();
   const [plRes, olRes, staffRes] = await Promise.all([
-    db.from("referral_placements").select("application_id, start_confirmed, start_date, left_date, history").in("application_id", appIds),
+    db.from("referral_placements").select("application_id, start_confirmed, start_date, left_date, level, history").in("application_id", appIds),
     db.from("offer_letters").select("application_id, start:data->>startDate").in("application_id", appIds),
     db.from("hr_users").select("id, role"),
   ]);
   for (const x of [plRes, olRes, staffRes]) if (x.error) throw new Error(`toPayoutViews.extra: ${x.error.message}`);
   const placements = new Map(
-    (plRes.data ?? []).map((x) => [x.application_id as string, x as { start_confirmed: boolean; start_date: string | null; left_date: string | null; history: unknown }]),
+    (plRes.data ?? []).map((x) => [x.application_id as string, x as { start_confirmed: boolean; start_date: string | null; left_date: string | null; level: unknown; history: unknown }]),
   );
   const offerStart = new Map((olRes.data ?? []).map((x) => [x.application_id as string, x.start as string | null]));
   const staff = (staffRes.data ?? []) as { id: string; role: string }[];
@@ -391,7 +402,10 @@ async function toPayoutViews(rows: PayoutRow[], today: string, actor: PayoutActo
       work_state: workState,
       platform_left: isLeftUnconfirmed(workState ?? undefined, pl?.left_date ?? null, today),
       candidate_name: app?.full_name ?? "",
-      job_title: r.job_id ? (jobs.get(r.job_id) ?? "") : "",
+      job_title: r.job_id ? (jobs.get(r.job_id)?.title ?? "") : "",
+      job_level: r.job_id ? (jobs.get(r.job_id)?.level ?? "") : "",
+      level: isHrBonusLevel(pl?.level) ? pl.level : null,
+      needs_level: needsLevel(r),
       bank_changed_recent: r.referrer_id ? bankChangedRecent(banks.get(r.referrer_id)?.bank_changed_at ?? null, nowMs) : false,
       bank_changed_by: r.referrer_id && bankChangedRecent(banks.get(r.referrer_id)?.bank_changed_at ?? null, nowMs) ? (banks.get(r.referrer_id)?.bank_changed_by ?? null) : null,
       needs_attention: attention,
@@ -444,7 +458,7 @@ export async function loadNeedsManual(): Promise<{ application_id: string; candi
 export async function savePlacement(
   appId: string,
   patch: {
-    start_date?: string | null; start_confirmed?: boolean; left_date?: string | null;
+    start_date?: string | null; start_confirmed?: boolean; left_date?: string | null; level?: HrBonusLevel;
     platform_start_date?: string; platform_left_date?: string | null;
   },
   historyEntry?: Record<string, unknown>,

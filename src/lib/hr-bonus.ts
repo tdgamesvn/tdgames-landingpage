@@ -16,15 +16,9 @@ import {
   type StaffLite,
 } from "./referral-commission.ts";
 import { resolveRefOwner } from "./hr-ref-codes.ts";
+import { HR_BONUS_LEVELS, HR_LEVEL_LABEL, isHrBonusLevel, type HrBonusLevel } from "./recruit-level.ts";
 
-export const HR_BONUS_LEVELS = ["intern", "junior_mid", "senior"] as const;
-export type HrBonusLevel = (typeof HR_BONUS_LEVELS)[number];
-export const HR_LEVEL_LABEL: Record<HrBonusLevel, string> = {
-  intern: "Intern",
-  junior_mid: "Junior / Mid",
-  senior: "Senior / Lead / Manager",
-};
-export const isHrBonusLevel = (v: unknown): v is HrBonusLevel => (HR_BONUS_LEVELS as readonly unknown[]).includes(v);
+export { HR_BONUS_LEVELS, HR_LEVEL_LABEL, isHrBonusLevel, type HrBonusLevel };
 
 export type HrBonusConfig = { enabled: boolean; levels: Record<HrBonusLevel, number>; schedule: ScheduleStep[] };
 
@@ -280,13 +274,14 @@ export function workStatesFrom(appIds: string[], items: { hiring_ref?: unknown; 
 export const isLeftUnconfirmed = (state: WorkState | undefined, leftDate: string | null, today: string) =>
   state === "inactive" && (!leftDate || leftDate > today);
 
-/** Ai đã đổi ngày đi làm / ngày nghỉ / mã giới thiệu — hiện cho Sếp trước khi chốt, duyệt. */
+/** Ai đã đổi ngày đi làm / ngày nghỉ / mã giới thiệu / level — hiện cho Sếp trước khi chốt, duyệt. */
 export function placementNotes(history: unknown): string[] {
-  const label: Record<string, string> = { start_date: "Ngày đi làm", left_date: "Ngày nghỉ", referred_by: "Mã giới thiệu" };
+  const label: Record<string, string> = { start_date: "Ngày đi làm", left_date: "Ngày nghỉ", referred_by: "Mã giới thiệu", level: "Level" };
   const vnDay = (iso: unknown) => viDate(new Date(String(iso)).toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }));
   return (Array.isArray(history) ? history : []).flatMap((h) => {
     if (!isRecord(h) || typeof h.field !== "string" || !label[h.field]) return [];
-    const text = (v: unknown) => (typeof v !== "string" || !v ? "trống" : h.field === "referred_by" ? v : viDate(v));
+    const text = (v: unknown) =>
+      typeof v !== "string" || !v ? "trống" : isHrBonusLevel(v) ? HR_LEVEL_LABEL[v] : h.field === "referred_by" ? v : viDate(v);
     return [`${label[h.field]} đổi từ ${text(h.old)} sang ${text(h.new)} (${h.by}, ${vnDay(h.at)})`];
   });
 }
