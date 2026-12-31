@@ -4,9 +4,9 @@
 
 import { useMemo, useState } from "react";
 import { filterPayouts, beneficiaryKey, type PayoutKind, type PayoutStatus } from "@/lib/referral-commission";
-import { payoutCode, payoutKpis, payoutsCsv } from "@/lib/hr-bonus";
+import { HR_LEVEL_LABEL, payoutCode, payoutKpis, payoutsCsv, type HrBonusLevel } from "@/lib/hr-bonus";
 import { hrFetch, useHrSession } from "./HrSession";
-import { KIND_LABEL, PlatformNote, callJson, inputCls, kindText, money, viDate, warnCls, type PayoutView, type ReferrerView } from "./CommissionShared";
+import { KIND_LABEL, LevelPicker, PlatformNote, callJson, inputCls, kindText, money, viDate, warnCls, type LevelAmounts, type PayoutView, type ReferrerView } from "./CommissionShared";
 
 const STATUS_LABEL: Record<PayoutStatus, string> = {
   upcoming: "Sắp tới",
@@ -31,6 +31,49 @@ function cancelledBy(p: PayoutView): string | null {
 }
 
 type Open = { id: string; kind: "pay" | "edit" | "cancel" } | null;
+
+/** Hồ sơ tính hoa hồng theo level mà chưa chọn level → chọn ngay tại đây, app tính lại số tiền. */
+export function LevelNeeded({ payouts, amounts, onReload }: { payouts: PayoutView[]; amounts: LevelAmounts; onReload: () => Promise<void> }) {
+  const { can, me } = useHrSession();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const rows = [...new Map(payouts.filter((p) => p.needs_level).map((p) => [p.application_id, p])).values()];
+  if (!rows.length) return null;
+
+  async function save(appId: string, level: HrBonusLevel) {
+    setBusy(true);
+    setErr("");
+    const r = await callJson(hrFetch, `/api/hr/referrals/applications/${appId}`, "PATCH", { level });
+    if (r.ok) await onReload();
+    else setErr(r.error);
+    setBusy(false);
+  }
+
+  return (
+    <section className="hr-group px-4 py-4" data-testid="level-needed">
+      <h3 className="text-[14px] font-bold text-white">Cần chọn level ({rows.length})</h3>
+      <p className="text-[12px] text-white/50">Hoa hồng giới thiệu nội bộ tính theo level lúc nhận việc. Chưa chọn thì khoản chưa có số tiền.</p>
+      <ul className="mt-2 divide-y divide-white/10">
+        {rows.map((p) => {
+          const bossOnly = (p.is_hr || p.is_self) && me?.role !== "boss";
+          return (
+            <li key={p.application_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
+              <span className="text-white/80">
+                <strong className="text-white/90">{p.candidate_name}</strong> · {p.job_title || "—"}
+                {p.job_level && <span className="text-white/45"> (job ghi {p.job_level})</span>}
+                <span className="text-white/45"> · {p.beneficiary_name} giới thiệu</span>
+              </span>
+              {bossOnly ? <span className="text-[12px] text-white/45">Chờ Sếp chọn</span>
+                : can("referrals.manage") ? <LevelPicker name={p.candidate_name} saved={p.level} amounts={amounts} busy={busy} onSave={(l) => void save(p.application_id, l)} />
+                : <span className="text-[12px] text-white/45">Chờ HR chọn</span>}
+            </li>
+          );
+        })}
+      </ul>
+      {err && <p role="alert" className="text-[12px] text-red-400">{err}</p>}
+    </section>
+  );
+}
 
 export default function CommissionPayouts({
   payouts,
@@ -144,7 +187,7 @@ export default function CommissionPayouts({
     <div className="space-y-3">
       <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="payout-kpis">
         {[
-          ["Chờ duyệt", String(kpi.waiting), kpi.noRule ? `mọi tháng · thêm ${kpi.noRule} khoản chưa đặt mức` : "mọi tháng"],
+          ["Chờ duyệt", String(kpi.waiting), kpi.noRule ? `mọi tháng · thêm ${kpi.noRule} khoản chưa có số tiền` : "mọi tháng"],
           ["Đã duyệt", String(kpi.approvedCount), `duyệt trong ${kpiLabel}`],
           ["Tổng tiền đã duyệt", money(kpi.approvedTotal), `duyệt trong ${kpiLabel}, gồm khoản đã trả`],
           ["Tổng tiền đã trả", money(kpi.paidTotal), `trả trong ${kpiLabel}`],
@@ -241,7 +284,9 @@ export default function CommissionPayouts({
                   <td className="px-2 py-2.5 text-white/60">{p.job_title || "—"}</td>
                   <td className="px-2 py-2.5 text-white/70">{p.label}</td>
                   <td className="px-2 py-2.5">
-                    {p.amount_issue === "no_rule" ? (
+                    {p.needs_level ? (
+                      <span className="text-amber-300">Chưa chọn level</span>
+                    ) : p.amount_issue === "no_rule" ? (
                       <span className="text-amber-300">Chưa đặt mức</span>
                     ) : p.amount_issue === "no_salary" ? (
                       <span className="text-amber-300">Thiếu lương</span>
@@ -250,6 +295,7 @@ export default function CommissionPayouts({
                     ) : (
                       money(p.amount)
                     )}
+                    {p.level && p.beneficiary_kind === "internal" && <div className="text-[11px] text-white/40">{HR_LEVEL_LABEL[p.level]}</div>}
                   </td>
                   <td className="px-2 py-2.5 text-white/70">
                     {p.due_date ? (

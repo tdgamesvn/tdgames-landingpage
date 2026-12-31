@@ -2,6 +2,9 @@
 
 Ngày: 2026-10-29 · Sếp yêu cầu ("Làm bảng hoa hồng").
 
+> **Sửa 31/12/2026 (Sếp chốt):** giới thiệu nội bộ tính theo level: Intern 500.000 · Junior/Mid 1.000.000 · Senior/Lead/Manager 2.000.000,
+> thay mức chung 2.000.000. Lịch trả giữ 1 tháng / 2 tháng. HR hoặc Sếp chọn level trên từng hồ sơ. Headhunter vẫn đặt theo từng job. Xem DECISIONS 2026-12-31.
+
 ## Vì sao
 Hiện Phương (HR) theo dõi tay: ứng viên do người khác giới thiệu đi làm được bao lâu → tự tính hoa hồng →
 báo Ms. Thảo (Kế toán) chuyển khoản. Không có chỗ ghi chung, dễ sót mốc, dễ nhầm người (mã ref tự do:

@@ -367,7 +367,7 @@ function valueText(scope: RuleHistoryRow["scope"], v: unknown): string {
     const c = parseHrBonusConfig(v);
     return "error" in c ? "—" : `${c.enabled ? "Bật" : "Tắt"} · ${HR_BONUS_LEVELS.map((l) => money(c.levels[l])).join(" / ")} · ${scheduleText(c.schedule)}`;
   }
-  const r = parseRule(v);
+  const r = parseRule(v, true);
   return "error" in r ? "—" : ruleText(r);
 }
 

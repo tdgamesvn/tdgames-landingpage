@@ -5,15 +5,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_RULES, type CommissionRule, type DefaultRules } from "@/lib/referral-commission";
-import { formatVnd } from "@/lib/offer-letter";
 import { hrFetch, useHrSession } from "./HrSession";
-import CommissionPayouts from "./CommissionPayouts";
-import type { HrBonusConfig } from "@/lib/hr-bonus";
+import CommissionPayouts, { LevelNeeded } from "./CommissionPayouts";
+import { HR_LEVEL_LABEL, type HrBonusConfig, type HrBonusLevel } from "@/lib/hr-bonus";
 import type { HrCase, JobRuleRow, RuleHistoryRow } from "@/lib/hr-bonus-store";
 import CommissionReferrers from "./CommissionReferrers";
 import { HrBonusSettings, HrCases, RuleHistory } from "./CommissionHrBonus";
 import { JobRulesTable } from "./CommissionJobRules";
-import { RuleEditor, callJson, inputCls, kindText, warnCls, type NeedsManualItem, type PayoutView, type ReferrerView } from "./CommissionShared";
+import { LevelPicker, RuleEditor, callJson, inputCls, kindText, ruleText, warnCls, type LevelAmounts, type NeedsManualItem, type PayoutView, type ReferrerView } from "./CommissionShared";
 
 export { RuleEditor };
 
@@ -85,6 +84,7 @@ export default function CommissionPanel() {
         </div>
       )}
       {data && section === "payouts" && <HrCases config={data.hrBonus} cases={data.cases} onReload={load} />}
+      {data && section === "payouts" && <LevelNeeded payouts={data.payouts} amounts={data.defaults.internal?.amount.type === "by_level" ? data.defaults.internal.amount.levels : null} onReload={load} />}
       {data && section === "payouts" && <CommissionPayouts payouts={data.payouts} referrers={data.referrers} today={data.today} onPayout={onPayoutAndReload} />}
       {data && section === "referrers" && <CommissionReferrers referrers={data.referrers} unknownCodes={data.unknownCodes} onReload={load} />}
       {data && section === "settings" && can("referrals.view") && (
@@ -121,8 +121,9 @@ function DefaultsSettings({ defaults, onSaved }: { defaults: DefaultRules; onSav
     <div className="hr-group max-w-2xl space-y-5 px-4 py-4">
       <div>
         <h3 className="mb-2 text-[14px] font-bold text-white">Mặc định công ty — Nội bộ</h3>
-        <RuleEditor value={internal} allowEmpty={false} disabled={!canManage} onChange={setInternal} onInvalid={(m) => setInvalid((x) => ({ ...x, internal: m }))} />
-        <p className="mt-1 text-[11px] text-white/40">Mặc định ban đầu: {formatVnd(DEFAULT_RULES.internal?.amount.type === "fixed" ? DEFAULT_RULES.internal.amount.vnd : 0)}, chia 2 mốc 50% / 50%.</p>
+        <RuleEditor value={internal} allowEmpty={false} allowLevels disabled={!canManage} onChange={setInternal} onInvalid={(m) => setInvalid((x) => ({ ...x, internal: m }))} />
+        <p className="mt-1 text-[11px] text-white/40">Theo level: HR hoặc Sếp chọn level cho từng ứng viên, chưa chọn thì khoản chưa có số tiền và chưa duyệt được.</p>
+        {DEFAULT_RULES.internal && <p className="mt-1 text-[11px] text-white/40">Mặc định ban đầu: {ruleText(DEFAULT_RULES.internal)}.</p>}
       </div>
       <div>
         <h3 className="mb-2 text-[14px] font-bold text-white">Mặc định công ty — Freelancer / headhunter</h3>
@@ -185,6 +186,9 @@ type AppReferral = {
   payoutCount: number;
   start: { date: string | null; confirmed: boolean };
   left_date: string | null;
+  level: HrBonusLevel | null;
+  /** Có khi hồ sơ này tính hoa hồng theo level. */
+  level_amounts: LevelAmounts;
   needs_manual: boolean;
   needs_manual_reason: string | null;
 };
@@ -287,6 +291,14 @@ export function ReferralOfferBlock({
             confirmText="Các khoản chưa duyệt có hạn sau ngày nghỉ sẽ bị huỷ — tiếp tục?"
             onSave={(d) => patch({ left_date: d })}
           />
+          {v.level_amounts && (
+            <div className="flex flex-wrap items-center gap-2 text-[13px] text-white/60">
+              Level lúc nhận việc
+              {canManage
+                ? <LevelPicker key={`v-${v.level}`} name="ứng viên" saved={v.level} amounts={v.level_amounts} busy={busy} onSave={(level) => void patch({ level }, "Đã lưu level và tính lại các khoản chưa duyệt.")} />
+                : <strong className="text-white/90">{v.level ? HR_LEVEL_LABEL[v.level] : "chưa chọn"}</strong>}
+            </div>
+          )}
           {canManage && (
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-[13px] text-white/60">

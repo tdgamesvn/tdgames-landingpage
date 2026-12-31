@@ -184,7 +184,7 @@ Quyền: `referrals.view` (Sếp, HR, Kế toán), `referrals.manage` (Sếp, HR
 - `GET|PUT /api/hr/referrals/job-rules/[jobId]` — quy tắc theo job (view / manage)
 - `GET|POST /api/hr/referrals/referrers`, `PATCH /api/hr/referrals/referrers/[id]` — người giới thiệu; gắn tài khoản / mức riêng chỉ Sếp; nhật ký đổi bank/mã
 - `PATCH /api/hr/referrals/payouts/[id]` — `approve` (manage) / `pay` / `edit` (pay) / `cancel` / `note`; không tự duyệt/sửa/trả khoản của mình (trừ Sếp); offer đã đổi → chặn duyệt/trả
-- `GET|PATCH /api/hr/referrals/applications/[id]` — ngày đi làm/nghỉ, đổi người giới thiệu (409 nếu đã có khoản duyệt/trả), Tính lại (trả needsManual)
+- `GET|PATCH /api/hr/referrals/applications/[id]` — ngày đi làm/nghỉ, đổi người giới thiệu (409 nếu đã có khoản duyệt/trả), `level` intern/junior_mid/senior (lưu rồi tính lại luôn; 409 nếu đã có khoản duyệt/trả; khoản của tài khoản HR hoặc của chính mình chỉ Sếp), Tính lại (trả needsManual)
 - `GET /api/hr/referrals/cron` — `x-hr-cron-key`; upcoming→due + nhắc HR, approved → báo Kế toán (chạy trong hr-remind.yml)
 - PATCH hồ sơ: offer → accepted sinh khoản; rời accepted huỷ khoản upcoming/due. DELETE hồ sơ có khoản duyệt/trả → 409.
 

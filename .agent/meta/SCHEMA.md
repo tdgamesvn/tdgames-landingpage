@@ -209,3 +209,5 @@ Mail HR gửi ứng viên từ /hr (Resend, `hr@tdgamestudio.com`). RLS bật, c
 ### hr_bonus_proposals (2026-12-31)
 HR đề xuất thưởng, Sếp duyệt. `application_id`, `status` pending/approved/rejected/withdrawn, `level`, `steps text[]` (khoá mốc `d15`, `m2`), `note`, `proposed_by(_id)`, `decided_by/at`, `reason`. Unique: mỗi hồ sơ 1 đề xuất pending. RLS bật, chỉ service role.
 `hr_bonus_decisions.skipped_steps text[]`: đợt đã đủ ngày nhưng không nằm trong đề xuất đã duyệt (vd. đã trả nơi khác) → không gợi ý tạo lại.
+
+`referral_placements.level` (2026-12-31): `intern` / `junior_mid` / `senior`, null = chưa chọn. Quyết định hoa hồng giới thiệu nội bộ khi mặc định công ty là "Theo level".

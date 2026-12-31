@@ -503,7 +503,7 @@ export async function notifyReferralPayouts(
     let title: string;
     let channel: "hr" | "offer" = "hr";
     if (event === "due") {
-      content = `💰 ${n} khoản hoa hồng đến hạn — xác nhận UV còn làm: ${names} · /hr › Hoa hồng${noRule ? ` · ${noRule} khoản chưa đặt mức` : ""}`;
+      content = `💰 ${n} khoản hoa hồng đến hạn — xác nhận UV còn làm: ${names} · /hr › Hoa hồng${noRule ? ` · ${noRule} khoản chưa có số tiền` : ""}`;
       title = `💰 ${n} khoản hoa hồng đến hạn`;
     } else if (event === "left") {
       title = `⚠️ ${n} người đã nghỉ trên Platform, chưa có ngày nghỉ`;

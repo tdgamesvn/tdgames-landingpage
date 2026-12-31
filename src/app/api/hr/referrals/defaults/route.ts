@@ -8,7 +8,7 @@ import { REFERRAL_DEFAULTS_KEY, parseRule, type CommissionRule } from "@/lib/ref
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** PUT { internal: rule|null, external: rule|null } — cả hai key bắt buộc (null = không có mức mặc định). */
+/** PUT { internal: rule|null, external: rule|null } — cả hai key bắt buộc (null = không có mức mặc định). Chỉ internal nhận mức theo level. */
 export async function PUT(req: Request) {
   const auth = await requireHrUser(req, "referrals.manage");
   if ("response" in auth) return auth.response;
@@ -19,7 +19,7 @@ export async function PUT(req: Request) {
     const v = (body as Record<string, unknown>)[k];
     if (v === undefined) return NextResponse.json({ error: "Thiếu mức mặc định nội bộ hoặc bên ngoài" }, { status: 400 });
     if (v === null) continue;
-    const r = parseRule(v);
+    const r = parseRule(v, k === "internal");
     if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });
     out[k] = r;
   }
