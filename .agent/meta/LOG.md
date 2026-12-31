@@ -6987,3 +6987,10 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Next Step: chờ Platform trả `left_date`; có rồi thì mở hồ sơ Chu Hà My kiểm ngày nghỉ tự điền.
 - 16:02 sếp nhờ nhắn HR Phương → 2 comment tag Phương bằng tài khoản TD Games Assistant: hồ sơ Chu Hà My (nhập ngày nghỉ việc), hồ sơ Nguyễn Quốc Trung (hỏi `thuy-dien`, `dieu-anh` là ai + level của Trung và Ngọc; dặn KHOAN bấm "Tính lại").
 - Sếp muốn hoa hồng giới thiệu khác theo level (hiện nội bộ 2tr mọi level, headhunter chưa có mức). Đề xuất: 3 nhóm như thưởng HR, sếp chọn level từng ca. CHƯA code — chờ sếp cho mức Intern / Junior-Mid / Senior, headhunter có chia level không, và loại của 2 mã trên.
+
+## 2026-12-31 — HR Phương hỏi thiếu nút đề xuất thưởng (đã kiểm, CHƯA code, chờ sếp chốt)
+- Phương nhắn sếp trên Discord: tab Hoa hồng chưa có chỗ đề xuất duyệt; xin 50% còn lại của Bảo Anh và 50% đầu của Hà My ("15 ngày làm việc đầu").
+- Kiểm: thưởng HR vẫn TẮT (chưa có `hr_recruit_bonus`) nên HR chưa thấy ca nào. Nút đề xuất chưa có (spec 30/12 bỏ, chỉ sếp chốt).
+- Hà My: 03/12 → nghỉ 18/12 (Phương nhập 30/12) = 12 ngày làm việc T2–T6. Lịch sếp chốt là đủ 1 tháng / 2 tháng → chưa đủ đợt 1. Phương đang theo lịch 15/60 ngày trong bản đề xuất.
+- Bảo Anh: TTD-0002 chỉ là đợt 1 (250k); /hr ghi "Không thưởng" để khỏi trả trùng, nên đợt 2 không có chỗ duyệt. Offer trên /hr còn "Chờ trả lời", chưa có ngày đi làm.
+- Đề xuất: HR bấm "Đề xuất thưởng" (level + đợt + ghi chú) → sếp Duyệt / Từ chối kèm lý do. Next Step: chờ sếp OK + chốt 2 ca.
