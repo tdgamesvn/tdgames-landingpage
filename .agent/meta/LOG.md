@@ -7009,9 +7009,10 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Next Step: chờ Phương gửi đề xuất → sếp duyệt; kiểm khoản đầu tiên sinh đúng (Hà My 1 đợt; Bảo Anh chỉ đợt 60 ngày).
 - Phương vẫn chưa gửi đề xuất, chưa trả lời 3 câu ở hồ sơ Nguyễn Quốc Trung (kiểm 16:30).
 
-## 2026-12-31 — Hoa hồng giới thiệu nội bộ theo level (code xong, CHƯA deploy)
+## 2026-12-31 — Hoa hồng giới thiệu nội bộ theo level (ĐÃ DEPLOY 58eedf9)
 - Sếp hỏi tài liệu của Phương có ghi mức theo level không → chỉ có cho thưởng HR; giới thiệu nội bộ vẫn 2 triệu, headhunter trống. Sếp chọn "A": nội bộ 500k / 1 triệu / 2 triệu như HR, headhunter theo từng job.
 - Nhánh `feat/referral-level`: `recruit-level.ts`, `by_level` + `applyLevel` + `needsLevel` trong `referral-commission.ts`, PATCH hồ sơ nhận `level`, khối "Cần chọn level" ở tab Hoa hồng, ô "Level lúc nhận việc" ở hồ sơ, cách tính "Theo level" ở Cài đặt.
 - DB prod: đã thêm cột `referral_placements.level` (chỉ thêm). `referral_default_rules` chưa có dòng nào → mức mới có hiệu lực ngay khi deploy, không cần ghi cấu hình.
 - Kiểm: 649/649 test, tsc, eslint, build sạch; E2E local 31/31 (Discord / Platform giả, cấu hình giữ trong proxy, hạn test ở tương lai nên cron thật không nhắc); bấm thử giao diện HR, kế toán, máy tính + điện thoại. Dữ liệu test đã xoá, bộ đếm mã phiếu trả về 2, 2 khoản thật không đổi.
 - Next Step: sếp OK deploy → merge main, push, smoke. Khi Phương trả lời: phân loại `thuy-dien`, `dieu-anh` → chọn level ở hồ sơ Trung, Ngọc (app tự tính lại). Trung đi làm 03/12 → đợt đầu 03/01.
+- Sếp OK → ĐÃ DEPLOY 58eedf9 (CI OK). Chưa nhắn Phương cách chọn level (sếp chỉ trả lời "Ok" cho phần deploy).
