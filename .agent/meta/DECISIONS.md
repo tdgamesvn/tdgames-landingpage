@@ -454,3 +454,10 @@ Decision (sếp chốt): hai bên lệch thì `/hr` lấy theo Platform, ghi l�
 - So với ngày Platform trả ở lần trước (`platform_start_date` / `platform_left_date`), không so thẳng với `/hr`: Platform có đổi mới lấy về. Nhờ vậy ngày HR vừa sửa ở `/hr` mà đẩy sang lỗi không bị ngày cũ ghi ngược.
 - Đợt hoa hồng đã duyệt / đã trả không bị tự đổi. Đợt đã duyệt mà hạn sau ngày nghỉ thì chặn trả (`LEFT_BEFORE_DUE_MSG`), người huỷ tay.
 - Không lấy ngày Platform chuyển sang "đã nghỉ" làm ngày nghỉ: HR có thể bấm muộn, sai tiền thưởng.
+
+## 2026-12-31 — HR đề xuất thưởng, Sếp duyệt (`hr_bonus_proposals`)
+Spec `docs/superpowers/specs/2026-12-31-hr-bonus-propose-design.md`.
+- Đề xuất nằm ở bảng riêng, chưa phải khoản: không lẫn vào tổng tiền, nhắc hạn, file xuất. Duyệt mới chạy `decideHrBonus` với mọi chốt chặn cũ, rồi duyệt luôn đợt được đề xuất. Sếp vẫn chốt thẳng được khi HR chưa đề xuất.
+- 15 ngày / 60 ngày tính theo ngày lịch.
+- "Đợt bỏ qua" tính theo ngày HR gửi, không theo ngày Sếp duyệt: đợt mới đủ ngày trong lúc chờ vẫn được sinh.
+- E2E dùng chung DB prod: KHÔNG bật cấu hình có cron đọc (vd. `hr_recruit_bonus`) khi đang có hồ sơ test. GitHub schedule chạy trễ bất kỳ giờ nào, 31/12 đã nhắc thật ra Discord với tên hồ sơ test.

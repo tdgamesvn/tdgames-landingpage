@@ -35,7 +35,7 @@ const MAX_MONTHS = 36;
 const MAX_DAYS = 365;
 
 /** Khoá mốc (chống sinh trùng): "m1" = 1 tháng, "d15" = 15 ngày. */
-function stepKey(months: number, days?: number | null): string {
+export function stepKey(months: number, days?: number | null): string {
   return days != null ? `d${days}` : `m${months}`;
 }
 /** Thứ tự mốc khi trộn ngày và tháng. */
@@ -144,7 +144,7 @@ export function addDays(ymd: string, n: number): string | null {
 }
 
 /** Ngày đến hạn của mốc tính từ ngày đi làm. */
-function stepDue(start: string, months: number, days?: number | null): string | null {
+export function stepDue(start: string, months: number, days?: number | null): string | null {
   return days != null ? addDays(start, days) : addMonthsClamped(start, months);
 }
 
@@ -730,8 +730,8 @@ export function parseAppReferralPatch(
 }
 
 /** Ai nhận nhắc hoa hồng: due → người phụ trách (nếu có referrals.manage) → mặc định → mọi HR → Sếp; approved → Kế toán (referrals.pay) → Sếp. */
-/** due: khoản giới thiệu tới hạn · hr_due: thưởng HR tới hạn · hr_cases: ca chờ Sếp chốt · left: Platform báo nghỉ, thiếu ngày nghỉ. */
-export type ReferralNotifyEvent = "due" | "approved" | "hr_due" | "hr_cases" | "left";
+/** due: khoản giới thiệu tới hạn · hr_due: thưởng HR tới hạn · hr_cases: ca chờ Sếp chốt · hr_proposal: HR vừa gửi đề xuất · left: Platform báo nghỉ, thiếu ngày nghỉ. */
+export type ReferralNotifyEvent = "due" | "approved" | "hr_due" | "hr_cases" | "hr_proposal" | "left";
 
 export function referralNotifyTargets(i: {
   event: ReferralNotifyEvent;
@@ -747,7 +747,7 @@ export function referralNotifyTargets(i: {
     const acc = live.filter((u) => u.role === "accountant" && can(u, "referrals.pay")).map((u) => u.id);
     return acc.length ? acc : boss();
   }
-  if (i.event === "hr_due" || i.event === "hr_cases") return boss(); // tiền của HR: nhắc Sếp, không nhắc HR
+  if (i.event === "hr_due" || i.event === "hr_cases" || i.event === "hr_proposal") return boss(); // tiền của HR: nhắc Sếp, không nhắc HR
   for (const id of [i.assigneeId, i.defaultAssigneeId]) {
     const u = id ? live.find((x) => x.id === id) : undefined;
     if (u && can(u, "referrals.manage")) return [u.id];

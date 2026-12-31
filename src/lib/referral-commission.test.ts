@@ -370,7 +370,7 @@ test("referralNotifyTargets: thưởng HR tới hạn / chờ chốt → chỉ S
   const bosses = nst.filter((u) => u.role === "boss" && !u.disabled).map((u) => u.id);
   const hr = nst.find((u) => u.role === "hr")!.id;
   assert.ok(bosses.length > 0);
-  for (const event of ["hr_due", "hr_cases"] as const) {
+  for (const event of ["hr_due", "hr_cases", "hr_proposal"] as const) {
     assert.deepEqual(referralNotifyTargets({ event, staff: nst, perms: nperms, assigneeId: hr, defaultAssigneeId: hr }), bosses);
   }
   const due = { staff: nst, perms: nperms, assigneeId: null, defaultAssigneeId: null };

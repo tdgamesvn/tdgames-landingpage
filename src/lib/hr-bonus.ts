@@ -5,6 +5,9 @@ import {
   isCommissionable,
   milestoneLabel,
   parseRule,
+  splitSchedule,
+  stepDue,
+  stepKey,
   type CommissionRule,
   type PayoutKind,
   type PayoutStatus,
@@ -141,6 +144,103 @@ export function parseHrBonusAction(v: unknown): HrBonusAction | { error: string 
     return { action: "bonus", level };
   }
   return { error: "Thao tác không hợp lệ" };
+}
+
+// ── HR đề xuất, Sếp duyệt (spec 2026-12-31-hr-bonus-propose-design.md) ─────
+
+/** due = đã đủ ngày, đề xuất được · early = chưa đủ ngày · left = nghỉ trước hạn · taken = đã có khoản. */
+export type BonusStepState = "due" | "early" | "left" | "taken";
+export type BonusStep = { key: string; label: string; due_date: string; state: BonusStepState };
+
+/** Từng đợt của lịch trả ở thời điểm `today`. taken = khoá các đợt đang có khoản sống. */
+export function bonusSteps(i: { schedule: ScheduleStep[]; start: string; left: string | null; today: string; taken: Set<string> }): BonusStep[] {
+  return i.schedule.flatMap((s) => {
+    const due = stepDue(i.start, s.months, s.days);
+    if (!due) return [];
+    const key = stepKey(s.months, s.days);
+    const state: BonusStepState = i.taken.has(key) ? "taken" : i.left && due > i.left ? "left" : due > i.today ? "early" : "due";
+    return [{ key, label: milestoneLabel(s.months, s.days), due_date: due, state }];
+  });
+}
+
+/** Vì sao chưa đề xuất được; null = đề xuất được. */
+export function proposeBlocked(i: {
+  enabled: boolean;
+  decision: HrDecision;
+  hasOwner: boolean;
+  app: { offer_status: string | null; work_type: string | null };
+  hasReferralPayout: boolean;
+  platformLeft: boolean;
+  /** null = chưa có ngày đi làm. */
+  steps: BonusStep[] | null;
+}): string | null {
+  if (!i.enabled) return "Thưởng HR đang tắt";
+  if (i.decision === "bonus") return "Ca này Sếp đã chốt thưởng";
+  if (!i.hasOwner) return "Hồ sơ không còn tính cho link của HR nào";
+  if (!isCommissionable(i.app)) return i.app.offer_status === "accepted" ? "Freelancer / theo dự án không có thưởng" : "Offer trên hồ sơ chưa ở Đã nhận";
+  if (!i.steps) return "Hồ sơ chưa có ngày đi làm";
+  if (i.hasReferralPayout) return "Hồ sơ đang có hoa hồng giới thiệu";
+  if (i.platformLeft) return "Platform báo đã nghỉ, cần nhập Ngày nghỉ việc trước";
+  if (i.steps.some((s) => s.state === "due")) return null;
+  const next = i.steps.find((s) => s.state === "early");
+  if (next) return `Chưa tới đợt nào. Đợt gần nhất: ${next.label.toLowerCase()}, ${viDate(next.due_date)}`;
+  return i.steps.some((s) => s.state === "left") ? "Ứng viên nghỉ trước khi đủ đợt" : "Các đợt đều đã có khoản";
+}
+
+/** Kiểm đợt được chọn với lịch hiện tại; null = được. note: chỉ truyền lúc HR gửi (bỏ đợt đã đủ ngày thì phải ghi chú). */
+export function checkProposalSteps(selected: string[], steps: BonusStep[], note?: string): string | null {
+  for (const key of selected) {
+    const s = steps.find((x) => x.key === key);
+    if (!s) return "Lịch trả vừa đổi, tải lại trang rồi chọn lại đợt";
+    if (s.state === "early") return `${s.label}: tới ${viDate(s.due_date)} mới đủ ngày`;
+    if (s.state === "left") return `${s.label}: ứng viên nghỉ trước hạn của đợt này`;
+    if (s.state === "taken") return `${s.label}: đợt này đã có khoản`;
+  }
+  const left = skippedSteps(selected, steps);
+  if (left.length && note === "") return `Ghi chú lý do không đề xuất: ${left.map((s) => s.label.toLowerCase()).join(", ")}`;
+  return null;
+}
+
+/** Đợt đã đủ ngày mà không nằm trong đề xuất (vd. đã trả ở nơi khác) → không sinh khoản. */
+export const skippedSteps = (selected: string[], steps: BonusStep[]) => steps.filter((s) => s.state === "due" && !selected.includes(s.key));
+
+/** Tổng tiền các đợt được chọn, chia đúng như lúc sinh khoản. Mức HR luôn là số tiền cố định. */
+export function stepsAmount(rule: CommissionRule, keys: string[]): number {
+  if (rule.amount.type !== "fixed") return 0;
+  return splitSchedule(rule.amount.vnd, rule.schedule).reduce((sum, s) => sum + (keys.includes(stepKey(s.months, s.days)) ? (s.amount ?? 0) : 0), 0);
+}
+
+export type ProposalInput = { level: HrBonusLevel | null; steps: string[]; note: string };
+
+export function parseProposal(v: unknown): ProposalInput | { error: string } {
+  if (!isRecord(v)) return { error: "Yêu cầu không hợp lệ" };
+  const level = v.level ?? null;
+  if (level !== null && !isHrBonusLevel(level)) return { error: "Cấp bậc không hợp lệ" };
+  if (!Array.isArray(v.steps) || !v.steps.length || v.steps.length > 6 || v.steps.some((s) => typeof s !== "string" || !/^[md]\d{1,3}$/.test(s))) {
+    return { error: "Chọn ít nhất một đợt cần trả" };
+  }
+  const note = v.note === undefined || v.note === null ? "" : typeof v.note === "string" ? v.note.trim() : null;
+  if (note === null || note.length > 500) return { error: "Ghi chú tối đa 500 ký tự" };
+  return { level, steps: [...new Set(v.steps as string[])], note };
+}
+
+export type ProposalReview =
+  | { action: "approve"; proposal_id: string; level: HrBonusLevel | null; amount: number }
+  | { action: "reject"; proposal_id: string; reason: string };
+
+/** amount = tổng tiền Sếp đang thấy trên nút Duyệt; server so với số tính lại. */
+export function parseProposalReview(v: unknown): ProposalReview | { error: string } {
+  if (!isRecord(v) || typeof v.proposal_id !== "string" || !/^[0-9a-f-]{36}$/i.test(v.proposal_id)) return { error: "Yêu cầu không hợp lệ" };
+  if (v.action === "reject") {
+    const reason = typeof v.reason === "string" ? v.reason.trim() : "";
+    if (!reason || reason.length > 500) return { error: "Lý do từ chối phải từ 1 đến 500 ký tự" };
+    return { action: "reject", proposal_id: v.proposal_id, reason };
+  }
+  if (v.action !== "approve") return { error: "Thao tác không hợp lệ" };
+  const level = v.level ?? null;
+  if (level !== null && !isHrBonusLevel(level)) return { error: "Cấp bậc không hợp lệ" };
+  if (typeof v.amount !== "number" || !Number.isInteger(v.amount) || v.amount < 1) return { error: "Thiếu số tiền đang duyệt" };
+  return { action: "approve", proposal_id: v.proposal_id, level, amount: v.amount };
 }
 
 // ── Platform: còn làm hay đã nghỉ ──────────────────────────────────────────

@@ -470,7 +470,7 @@ export async function notifyOfferApproval(i: {
 /**
  * Nhắc hoa hồng giới thiệu (Discord + push trực tiếp, không xét push.receive). KHÔNG có số tiền, KHÔNG @everyone.
  * due, left → người phụ trách/mặc định/HR (kênh HR); approved → Kế toán (kênh offer nếu có, không thì HR);
- * hr_due, hr_cases → Sếp (cùng kênh với approved, không nhắc HR về tiền của HR).
+ * hr_due, hr_cases, hr_proposal → Sếp (cùng kênh với approved, không nhắc HR về tiền của HR).
  * Không ai có Discord ID → tin thường không tag. Lỗi chỉ log. Trả true nếu ít nhất 1 kênh gửi được.
  */
 export async function notifyReferralPayouts(
@@ -512,6 +512,7 @@ export async function notifyReferralPayouts(
       title =
         event === "approved" ? `💸 ${n} khoản hoa hồng chờ chuyển khoản`
         : event === "hr_due" ? `💰 ${n} đợt thưởng HR đến hạn, chờ Sếp duyệt`
+        : event === "hr_proposal" ? "📝 HR đề xuất thưởng, chờ Sếp duyệt"
         : `📝 ${n} ca thưởng HR chờ Sếp chốt`;
       content = event === "approved" ? `${title}: ${names}` : `${title}: ${names} · /hr › Hoa hồng`;
       if (process.env.DISCORD_WEBHOOK_OFFER) channel = "offer";
@@ -533,6 +534,29 @@ export async function notifyReferralPayouts(
   } catch (e) {
     console.error(`[hr-notify] referral_${event} lỗi:`, e);
     return false;
+  }
+}
+
+/**
+ * Báo người đề xuất thưởng HR: Sếp đã duyệt / từ chối. Discord là kênh chung nên không có số tiền, không có lý do;
+ * lý do chỉ ở push của chính người đó và trong /hr. Không throw.
+ */
+export async function notifyProposalReviewed(i: { appId: string; candidateName: string; proposerId: string | null; approved: boolean; reason: string }): Promise<void> {
+  if (!i.proposerId) return;
+  try {
+    const staffCtx = await loadNotifyStaff();
+    const title = i.approved ? `✅ Sếp đã duyệt đề xuất thưởng — ${i.candidateName}` : `↩️ Sếp từ chối đề xuất thưởng — ${i.candidateName}`;
+    const { tag, allowed_mentions } = discordTagFor({ userIds: [i.proposerId], everyone: false }, staffCtx?.staff ?? []);
+    const body = i.approved ? "Đã chuyển Kế toán chờ trả" : i.reason;
+    const results = await Promise.allSettled([
+      discordNotify("hr", { allowed_mentions, content: withTag(tag, `${title} · xem ở /hr › Hoa hồng`) }),
+      sendHrPush({ title, body: body.length > 160 ? `${body.slice(0, 157)}...` : body, url: "/hr", tag: `hr-proposal-${i.appId}` }, { userIds: [i.proposerId] }),
+    ]);
+    results.forEach((r, idx) => {
+      if (r.status === "rejected") console.error(`[hr-notify] proposal_reviewed ${idx === 0 ? "Discord" : "push"} lỗi:`, r.reason);
+    });
+  } catch (e) {
+    console.error("[hr-notify] proposal_reviewed lỗi:", e);
   }
 }
 

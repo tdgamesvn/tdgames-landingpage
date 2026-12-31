@@ -2,7 +2,7 @@
 
 ## Doing
 
-- [ ] /hr nút "Đề xuất thưởng" cho HR (2026-12-31) — chờ sếp OK làm nút + bật thưởng HR. Lịch thưởng HR đã đổi 15/60 ngày trên prod. LOG 2026-12-31
+- [ ] /hr nút "Đề xuất thưởng" cho HR (2026-12-31) — code xong, E2E 54/54, đang deploy + bật thưởng HR. Theo dõi đề xuất thật đầu tiên (Hà My, Bảo Anh). LOG 2026-12-31
 - [ ] /hr hoa hồng giới thiệu theo level (2026-12-30) — chờ sếp cho mức từng level; chờ HR Phương trả lời comment ở hồ sơ Nguyễn Quốc Trung (`thuy-dien`, `dieu-anh`, level). Rồi mới Tính lại 2 khoản. LOG 2026-12-30
 - [ ] /hr tự lấy ngày đi làm / ngày nghỉ từ Platform (2026-12-30) — ĐÃ DEPLOY 509f74d, ngày đi làm chạy thật OK (Ngọc → 07/12). CÒN CHỜ Platform trả `left_date` trong `hiring_status` rồi kiểm Chu Hà My. LOG 2026-12-30
 - [x] /hr thưởng tuyển dụng HR + nâng cấp tab Hoa hồng (2026-12-30) — ĐÃ DEPLOY d62e093, SQL phần A + B đã áp prod, E2E 80/80 (đã dọn), smoke prod OK. Thưởng HR đang TẮT, chờ sếp bật trong Hoa hồng › Cài đặt. Theo dõi ca chốt thật đầu tiên. LOG 2026-12-30

@@ -6999,3 +6999,6 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Tính theo ngày LỊCH: Hà My 03/12 + 15 = 18/12, nghỉ đúng 18/12 → đủ đợt 1 (Junior/Mid 500k), không có đợt 2. Nếu sếp muốn ngày LÀM VIỆC thì Hà My mới 12 ngày, chưa đủ — đã hỏi sếp.
 - Bảo Anh đợt 2: cần Phương chuyển offer "Đã nhận" + nhập ngày đi làm; sau đó Bỏ chốt → Thưởng Intern → huỷ đợt 1 (đã trả ở TTD-0002).
 - "/hr làm chức năng góp ý" của sếp: hiểu là nút Đề xuất thưởng Phương xin. Next Step: chờ sếp OK làm nút + bật thưởng HR.
+- Sếp OK (theo lịch) → làm nút "Đề xuất thưởng" (nhánh `feat/hr-bonus-propose`). Mới: `hr-bonus-proposal-store.ts`, `hr-bonus-review.ts`, route `hr-bonus/[appId]/proposal`, luật thuần trong `hr-bonus.ts` (`bonusSteps`, `proposeBlocked`, `checkProposalSteps`, `skippedSteps`, `stepsAmount`), UI trong `CommissionHrBonus.tsx`. DB prod: thêm bảng `hr_bonus_proposals` + cột `hr_bonus_decisions.skipped_steps`.
+- Kiểm: E2E local 54/54 (Discord + Platform giả), bấm thử giao diện HR / Sếp trên máy tính + điện thoại, dữ liệu test đã xoá, bộ đếm mã phiếu trả về 2.
+- SỰ CỐ: lúc E2E đang bật thưởng HR trên DB chung, GitHub schedule "Daily HR Reminder" chạy trễ (15:57) → prod nhắc thật "7 ca thưởng HR chờ Sếp chốt" gồm 6 hồ sơ "ZZ E2E …" + Chu Hà My. Không có số tiền. Đã báo sếp.
