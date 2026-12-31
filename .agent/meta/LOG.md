@@ -7005,3 +7005,5 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - ĐÃ DEPLOY d24b78b + bản vá f5f3b54 (CI OK, 4 trang 200). Rà bảo mật tự động: duyệt đề xuất không so lại số tiền lúc ghi → vá `rowsToApprove` + điều kiện amount/due_date, thử lại local có giả lập sửa tiền xen giữa (4/4), 644 test.
 - ĐÃ BẬT thưởng HR trên prod. Hà My: đề xuất được đợt 15 ngày. Bảo Anh: chưa, vì offer chưa "Đã nhận" + chưa có ngày đi làm.
 - Next Step: hỏi sếp có nhắn Phương cách dùng không; theo dõi đề xuất thật đầu tiên.
+- 16:19 sếp OK → 2 comment tag Phương (TD Games Assistant), không có số tiền: hồ sơ Chu Hà My (cách gửi đề xuất đợt 15 ngày), hồ sơ Trần Nguyễn Bảo Anh (offer "Đã nhận" + ngày đi làm → đề xuất riêng đợt 60 ngày, ghi chú TTD-0002). Đã kiểm: đổi offer với ngày đi làm đã qua không gửi mail ứng viên, không nhắc onboard.
+- Next Step: chờ Phương gửi đề xuất → sếp duyệt; kiểm khoản đầu tiên sinh đúng (Hà My 1 đợt; Bảo Anh chỉ đợt 60 ngày).
