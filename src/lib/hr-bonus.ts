@@ -210,6 +210,21 @@ export function stepsAmount(rule: CommissionRule, keys: string[]): number {
   return splitSchedule(rule.amount.vnd, rule.schedule).reduce((sum, s) => sum + (keys.includes(stepKey(s.months, s.days)) ? (s.amount ?? 0) : 0), 0);
 }
 
+/**
+ * Khoản được duyệt theo đề xuất: đợt HR nằm trong đề xuất, đã tới hạn, còn chờ. Tổng phải đúng số Sếp vừa bấm;
+ * lệch (có người vừa sửa tiền) → [] để Sếp xem và duyệt tay.
+ */
+export function rowsToApprove<
+  T extends { beneficiary_kind: PayoutKind | null; status: PayoutStatus; amount: number | null; due_date: string | null; milestone_months: number; milestone_days: number | null },
+>(rows: T[], steps: string[], today: string, amount: number): T[] {
+  const out = rows.filter(
+    (p) =>
+      p.beneficiary_kind === "hr" && (p.status === "upcoming" || p.status === "due") && p.due_date !== null && p.due_date <= today &&
+      steps.includes(stepKey(p.milestone_months, p.milestone_days)),
+  );
+  return out.reduce((s, p) => s + (p.amount ?? 0), 0) === amount ? out : [];
+}
+
 export type ProposalInput = { level: HrBonusLevel | null; steps: string[]; note: string };
 
 export function parseProposal(v: unknown): ProposalInput | { error: string } {

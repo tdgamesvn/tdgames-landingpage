@@ -3,8 +3,7 @@ import "server-only";
 // HR gửi / rút đề xuất thưởng, Sếp duyệt / từ chối (spec 2026-12-31-hr-bonus-propose-design.md).
 // Route phải kiểm quyền trước: gửi / rút cần referrals.manage, duyệt / từ chối chỉ Sếp.
 
-import { checkProposalSteps, type ProposalInput, type ProposalReview } from "./hr-bonus.ts";
-import { stepKey } from "./referral-commission.ts";
+import { checkProposalSteps, rowsToApprove, type ProposalInput, type ProposalReview } from "./hr-bonus.ts";
 import { closeProposal, insertProposal, loadPendingProposal, reopenProposal, type ProposalRow } from "./hr-bonus-proposal-store";
 import { decideHrBonus, loadDecision, loadHrBonusConfig, loadHrCases, markCasesNotified } from "./hr-bonus-store";
 import { notifyProposalReviewed, notifyReferralPayouts } from "./hr-notify";
@@ -56,22 +55,24 @@ export async function withdrawProposal(appId: string, by: { id: string; name: st
   return (await closeProposal({ id: p.id }, "withdrawn", by.name)) ? null : GONE;
 }
 
-/** Duyệt các đợt trong đề xuất: khoản vừa sinh → "Đã duyệt". Trả số đợt đã duyệt. */
-async function approveSteps(appId: string, steps: string[], by: string): Promise<number> {
-  const today = vnDateKey(new Date());
-  const ids = (await loadPayouts(appId))
-    .filter((p) => p.beneficiary_kind === "hr" && (p.status === "upcoming" || p.status === "due") && p.amount !== null)
-    .filter((p) => p.due_date !== null && p.due_date <= today && steps.includes(stepKey(p.milestone_months, p.milestone_days)))
-    .map((p) => p.id);
-  if (!ids.length) return 0;
-  const { data, error } = await getSupabaseAdmin()
-    .from("referral_payouts")
-    .update({ status: "approved", approved_by: by, approved_at: new Date().toISOString() })
-    .in("id", ids)
-    .in("status", ["upcoming", "due"])
-    .select("id");
-  if (error) throw new Error(`approveSteps: ${error.message}`);
-  return data?.length ?? 0;
+/** Duyệt các đợt trong đề xuất, đúng số tiền + hạn vừa kiểm (ai sửa xen giữa thì khoản đó không được duyệt). Trả số đợt đã duyệt. */
+async function approveSteps(appId: string, steps: string[], amount: number, by: string): Promise<number> {
+  const rows = rowsToApprove(await loadPayouts(appId), steps, vnDateKey(new Date()), amount);
+  const at = new Date().toISOString();
+  let approved = 0;
+  for (const p of rows) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("referral_payouts")
+      .update({ status: "approved", approved_by: by, approved_at: at })
+      .eq("id", p.id)
+      .eq("status", p.status)
+      .eq("amount", p.amount as number)
+      .eq("due_date", p.due_date as string)
+      .select("id");
+    if (error) throw new Error(`approveSteps: ${error.message}`);
+    approved += data?.length ?? 0;
+  }
+  return approved;
 }
 
 async function tellAccountant(appId: string, app: { name: string; assignee: string | null }, count: number): Promise<void> {
@@ -120,7 +121,7 @@ export async function reviewProposal(appId: string, review: ProposalReview, by: 
   // Từ đây ca đã chốt và khoản đã sinh: duyệt lỗi thì khoản vẫn nằm ở "Chờ xác nhận" cho Sếp duyệt tay.
   let approved = 0;
   try {
-    approved = await approveSteps(appId, claimed.steps, by.name);
+    approved = await approveSteps(appId, claimed.steps, review.amount, by.name);
   } catch (e) {
     console.error("[referrals] approveSteps", appId, e);
   }

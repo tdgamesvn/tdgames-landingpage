@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_HR_BONUS, bonusSteps, checkProposalSteps, parseProposal, parseProposalReview, proposeBlocked, skippedSteps, stepsAmount, csvCell, hrBonusRule, hrSourceOwner, isHrBeneficiary, isLeftUnconfirmed, isPendingHrCase, parseHrBonusAction, placementNotes,
+  DEFAULT_HR_BONUS, bonusSteps, checkProposalSteps, parseProposal, parseProposalReview, proposeBlocked, rowsToApprove, skippedSteps, stepsAmount, csvCell, hrBonusRule, hrSourceOwner, isHrBeneficiary, isLeftUnconfirmed, isPendingHrCase, parseHrBonusAction, placementNotes,
   parseHrBonusConfig, parseHrJobRule, payoutCode, payoutKpis, payoutsCsv, readHrBonusConfig, refChangeTouchesHr, workStatesFrom, type CsvPayout,
 } from "./hr-bonus.ts";
 import {
@@ -298,4 +298,15 @@ test("parseProposal / parseProposalReview", () => {
   for (const v of [{ action: "approve", proposal_id: id }, { action: "approve", proposal_id: "1", amount: 5 }, { action: "reject", proposal_id: id, reason: " " }, { action: "x", proposal_id: id }]) {
     assert.ok("error" in parseProposalReview(v), JSON.stringify(v));
   }
+});
+
+test("rowsToApprove: chỉ đợt trong đề xuất, đã tới hạn; ai sửa tiền xen giữa thì không duyệt khoản nào", () => {
+  const row = { beneficiary_kind: "hr" as const, status: "upcoming" as const, amount: 500_000, due_date: "2026-12-18", milestone_months: 0, milestone_days: 15 };
+  const second = { ...row, due_date: "2027-02-01", milestone_days: 60 };
+  assert.deepEqual(rowsToApprove([row, second], ["d15"], "2026-12-31", 500_000), [row]);
+  assert.deepEqual(rowsToApprove([{ ...row, amount: 5_000_000 }, second], ["d15"], "2026-12-31", 500_000), []);
+  assert.deepEqual(rowsToApprove([{ ...row, amount: null }], ["d15"], "2026-12-31", 500_000), []);
+  assert.deepEqual(rowsToApprove([row, second], ["d15", "d60"], "2026-12-31", 1_000_000), [], "đợt 2 chưa tới hạn");
+  assert.deepEqual(rowsToApprove([{ ...row, status: "approved" as const }], ["d15"], "2026-12-31", 500_000), []);
+  assert.deepEqual(rowsToApprove([{ ...row, beneficiary_kind: "internal" as const }], ["d15"], "2026-12-31", 500_000), []);
 });
