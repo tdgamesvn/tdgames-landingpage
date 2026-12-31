@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_HR_BONUS, csvCell, hrBonusRule, hrSourceOwner, isHrBeneficiary, isLeftUnconfirmed, isPendingHrCase, parseHrBonusAction, placementNotes,
+  DEFAULT_HR_BONUS, bonusSteps, checkProposalSteps, parseProposal, parseProposalReview, proposeBlocked, skippedSteps, stepsAmount, csvCell, hrBonusRule, hrSourceOwner, isHrBeneficiary, isLeftUnconfirmed, isPendingHrCase, parseHrBonusAction, placementNotes,
   parseHrBonusConfig, parseHrJobRule, payoutCode, payoutKpis, payoutsCsv, readHrBonusConfig, refChangeTouchesHr, workStatesFrom, type CsvPayout,
 } from "./hr-bonus.ts";
 import {
@@ -231,4 +231,71 @@ test("filterPayouts lọc theo loại, kể cả chưa phân loại", () => {
   assert.equal(filterPayouts(rows, { ...f, kind: "hr" }).rows.length, 1);
   assert.equal(filterPayouts(rows, { ...f, kind: "none" }).rows[0].beneficiary_kind, null);
   assert.equal(filterPayouts(rows, f).rows.length, 2);
+});
+
+// ── HR đề xuất, Sếp duyệt ──
+const stepsAt = (today: string, left: string | null = null, taken: string[] = []) =>
+  bonusSteps({ schedule: DEFAULT_HR_BONUS.schedule, start: "2026-12-03", left, today, taken: new Set(taken) });
+const states = (x: ReturnType<typeof stepsAt>) => x.map((s) => s.state);
+
+test("bonusSteps: chưa đủ ngày / đủ ngày / nghỉ trước hạn / đã có khoản", () => {
+  assert.deepEqual(stepsAt("2026-12-17").map((s) => [s.key, s.due_date, s.state]), [["d15", "2026-12-18", "early"], ["d60", "2027-02-01", "early"]]);
+  assert.deepEqual(states(stepsAt("2026-12-18")), ["due", "early"]);
+  assert.deepEqual(states(stepsAt("2026-12-31", "2026-12-18")), ["due", "left"], "ca Hà My");
+  assert.deepEqual(states(stepsAt("2026-12-31", "2026-12-17")), ["left", "left"]);
+  assert.deepEqual(states(stepsAt("2027-02-01", null, ["d15"])), ["taken", "due"]);
+});
+
+test("proposeBlocked: nói rõ thiếu gì; đủ thì null", () => {
+  const ok = { enabled: true, decision: null, hasOwner: true, app: accepted, hasReferralPayout: false, platformLeft: false, steps: stepsAt("2026-12-31") };
+  assert.equal(proposeBlocked(ok), null);
+  assert.equal(proposeBlocked({ ...ok, decision: "none" }), null, "đã chốt Không thưởng vẫn đề xuất lại được");
+  assert.match(proposeBlocked({ ...ok, decision: "bonus" })!, /đã chốt/);
+  assert.match(proposeBlocked({ ...ok, enabled: false })!, /tắt/);
+  assert.match(proposeBlocked({ ...ok, hasOwner: false })!, /link/);
+  assert.match(proposeBlocked({ ...ok, app: { ...accepted, offer_status: "pending" } })!, /Đã nhận/);
+  assert.match(proposeBlocked({ ...ok, app: { ...accepted, work_type: "freelancer" } })!, /Freelancer/);
+  assert.match(proposeBlocked({ ...ok, steps: null })!, /ngày đi làm/);
+  assert.match(proposeBlocked({ ...ok, hasReferralPayout: true })!, /giới thiệu/);
+  assert.match(proposeBlocked({ ...ok, platformLeft: true })!, /Ngày nghỉ việc/);
+  assert.equal(proposeBlocked({ ...ok, steps: stepsAt("2026-12-10") }), "Chưa tới đợt nào. Đợt gần nhất: đủ 15 ngày, 18/12/2026");
+  assert.match(proposeBlocked({ ...ok, steps: stepsAt("2026-12-31", "2026-12-10") })!, /nghỉ trước/);
+  assert.match(proposeBlocked({ ...ok, steps: stepsAt("2027-03-01", null, ["d15", "d60"]) })!, /đã có khoản/);
+});
+
+test("checkProposalSteps: chỉ đợt đủ ngày; bỏ đợt đủ ngày thì phải ghi chú (ca Bảo Anh)", () => {
+  const now = stepsAt("2026-12-31");
+  assert.equal(checkProposalSteps(["d15"], now, ""), null);
+  assert.match(checkProposalSteps(["d60"], now, "x")!, /01\/02\/2027/);
+  assert.match(checkProposalSteps(["d15", "d60"], stepsAt("2027-03-01", "2027-01-10"), "")!, /nghỉ trước/);
+  assert.match(checkProposalSteps(["m1"], now, "")!, /Lịch trả/);
+  assert.match(checkProposalSteps(["d15"], stepsAt("2026-12-31", null, ["d15"]), "")!, /đã có khoản/);
+  const late = stepsAt("2027-02-10");
+  assert.match(checkProposalSteps(["d60"], late, "")!, /đủ 15 ngày/);
+  assert.equal(checkProposalSteps(["d60"], late, "Đợt 1 đã trả ở TTD-0002"), null);
+  assert.equal(checkProposalSteps(["d60"], late), null, "lúc duyệt không đòi ghi chú");
+  assert.deepEqual(skippedSteps(["d60"], late).map((s) => s.key), ["d15"]);
+  assert.deepEqual(skippedSteps(["d15"], now), [], "đợt chưa tới hạn không phải là bỏ qua");
+});
+
+test("stepsAmount: khớp số tiền lúc sinh khoản, kể cả số lẻ", () => {
+  assert.equal(stepsAmount(junior, ["d15"]), 500_000);
+  assert.equal(stepsAmount(junior, ["d15", "d60"]), 1_000_000);
+  assert.equal(stepsAmount(junior, []), 0);
+  const odd: CommissionRule = { ...junior, amount: { type: "fixed", vnd: 333_333 } };
+  assert.deepEqual([stepsAmount(odd, ["d15"]), stepsAmount(odd, ["d60"])], plan({ rule: odd }).inserts.map((x) => x.amount));
+});
+
+test("parseProposal / parseProposalReview", () => {
+  assert.deepEqual(parseProposal({ level: "intern", steps: ["d15", "d15"], note: " a " }), { level: "intern", steps: ["d15"], note: "a" });
+  assert.deepEqual(parseProposal({ steps: ["m2"] }), { level: null, steps: ["m2"], note: "" });
+  for (const v of [null, {}, { steps: [] }, { steps: ["x"] }, { steps: [1] }, { level: "ceo", steps: ["d15"] }, { steps: ["d15"], note: "a".repeat(501) }, { steps: ["d15"], note: 1 }]) {
+    assert.ok("error" in parseProposal(v), JSON.stringify(v));
+  }
+  const id = "f9a86272-e43f-4900-b329-7ba6fc674ebb";
+  assert.deepEqual(parseProposalReview({ action: "approve", proposal_id: id, level: "senior", amount: 5 }), { action: "approve", proposal_id: id, level: "senior", amount: 5 });
+  assert.deepEqual(parseProposalReview({ action: "reject", proposal_id: id, reason: " chưa đủ " }), { action: "reject", proposal_id: id, reason: "chưa đủ" });
+  for (const v of [{ action: "approve", proposal_id: id }, { action: "approve", proposal_id: "1", amount: 5 }, { action: "reject", proposal_id: id, reason: " " }, { action: "x", proposal_id: id }]) {
+    assert.ok("error" in parseProposalReview(v), JSON.stringify(v));
+  }
 });

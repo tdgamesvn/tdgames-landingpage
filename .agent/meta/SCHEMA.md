@@ -205,3 +205,7 @@ Mail HR gửi ứng viên từ /hr (Resend, `hr@tdgamestudio.com`). RLS bật, c
 - `referral_job_rules.kind` thêm `hr` (phần B). `referral_placements.left_alerted_at`: đã nhắc thiếu ngày nghỉ.
 - `hr_bonus_decisions` (application_id PK, decision bonus/none/null, hr_user_id, level, reason, decided_by/at, history, notified_at). `referral_rule_history` (đổi mức: scope default/job/hr_bonus, kind, old, new). RLS bật, không policy.
 - app_settings `hr_recruit_bonus` (JSON `{enabled, levels, schedule}`); thiếu / hỏng = TẮT.
+
+### hr_bonus_proposals (2026-12-31)
+HR đề xuất thưởng, Sếp duyệt. `application_id`, `status` pending/approved/rejected/withdrawn, `level`, `steps text[]` (khoá mốc `d15`, `m2`), `note`, `proposed_by(_id)`, `decided_by/at`, `reason`. Unique: mỗi hồ sơ 1 đề xuất pending. RLS bật, chỉ service role.
+`hr_bonus_decisions.skipped_steps text[]`: đợt đã đủ ngày nhưng không nằm trong đề xuất đã duyệt (vd. đã trả nơi khác) → không gợi ý tạo lại.

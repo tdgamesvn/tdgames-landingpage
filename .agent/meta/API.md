@@ -217,6 +217,8 @@ Quyền: `referrals.view` (Sếp, HR, Kế toán), `referrals.manage` (Sếp, HR
 - `GET /api/hr/referrals` trả thêm `hrBonus`, `cases {pending, decided}`, `jobRules`, `ruleHistory`; khoản có thêm `code_no, is_hr, start_date, approved_date, work_state, platform_left, date_notes`. Có hỏi Platform (tối đa 6 giây, lỗi → "unknown").
 - `PUT /api/hr/referrals/hr-bonus` `{enabled, levels:{intern,junior_mid,senior}, schedule}` — chỉ Sếp.
 - `POST /api/hr/referrals/hr-bonus/[appId]` `{action:"bonus",level}` | `{action:"none",reason}` | `{action:"refill"}` (tạo đợt còn thiếu) | `{action:"reset"}` — chỉ Sếp.
+- `POST /api/hr/referrals/hr-bonus/[appId]/proposal` `{level, steps:["d15"], note}` — HR đề xuất thưởng (`referrals.manage`); chỉ đợt đã đủ ngày. `DELETE` — người gửi rút lại.
+- `PATCH /api/hr/referrals/hr-bonus/[appId]/proposal` `{action:"approve", proposal_id, level, amount}` | `{action:"reject", proposal_id, reason}` — chỉ Sếp. `amount` = tổng tiền đang thấy, lệch thì 409.
 - `PUT job-rules/[jobId]` nhận thêm `hr` (chỉ Sếp, chỉ số tiền cố định). `PATCH payouts/[id]` approve nhận thêm `amount` (số đang thấy; khác → 409).
 - `PATCH applications/[id]`: đổi mã ref sang / khỏi mã của HR → chỉ Sếp. Mốc trong mọi quy tắc nhận `{months}` hoặc `{days}`.
 - Cron trả thêm `notifiedHrDue, notifiedCases, notifiedLeft`; bước nào lỗi thì 500 kèm `failed`, các bước khác vẫn chạy.

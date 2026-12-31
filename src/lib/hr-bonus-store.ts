@@ -8,13 +8,19 @@ import "server-only";
 import { getSupabaseAdmin } from "./supabase-admin";
 import {
   HR_BONUS_CONFIG_KEY,
+  bonusSteps,
+  checkProposalSteps,
   hrBonusRule,
   hrSourceOwner,
   isLeftUnconfirmed,
   isPendingHrCase,
   placementNotes,
   parseHrJobRule,
+  proposeBlocked,
   readHrBonusConfig,
+  skippedSteps,
+  stepsAmount,
+  type BonusStep,
   type HrBonusAction,
   type HrBonusConfig,
   type HrBonusLevel,
@@ -29,6 +35,7 @@ import {
   parseRule,
   planPayouts,
   ruleKey,
+  stepKey,
   type CommissionRule,
   type PayoutDraft,
 } from "./referral-commission.ts";
@@ -36,6 +43,7 @@ import { normalizeRefCode } from "./hr-ref-codes.ts";
 import { vnDateKey } from "./interview-schedule";
 import { effectiveStartDate, loadPayouts, loadPlacement, loadReferralBasics, payoutsLite, reapplyLeaveCancel, type PayoutRow } from "./referral-store";
 import { loadWorkStates } from "./platform-work-status";
+import { closeProposal, loadLatestProposals, loadPendingProposal, type ProposalRow } from "./hr-bonus-proposal-store";
 
 type Db = ReturnType<typeof getSupabaseAdmin>;
 
@@ -118,8 +126,10 @@ type DecisionRow = {
   decided_at: string | null;
   history: unknown;
   notified_at: string | null;
+  /** Đợt đã đủ ngày nhưng Sếp duyệt đề xuất không gồm đợt đó (vd. đã trả ở nơi khác) → không gợi ý tạo lại. */
+  skipped_steps: string[];
 };
-const DECISION_COLUMNS = "application_id, decision, hr_user_id, level, reason, decided_by, decided_at, history, notified_at";
+const DECISION_COLUMNS = "application_id, decision, hr_user_id, level, reason, decided_by, decided_at, history, notified_at, skipped_steps";
 
 export type HrCase = {
   application_id: string;
@@ -147,6 +157,16 @@ export type HrCase = {
   dangers: string[];
   notes: string[];
   notified: boolean;
+  /** Đề xuất của HR đang chờ Sếp duyệt. */
+  proposal: Pick<ProposalRow, "id" | "level" | "steps" | "note" | "proposed_by" | "proposed_by_id" | "created_at"> | null;
+  /** Lần đề xuất gần nhất bị từ chối (chưa đề xuất lại). */
+  rejected: { reason: string; by: string | null; at: string | null } | null;
+  /** Từng đợt theo lịch trả hiện tại; rỗng khi chưa có ngày đi làm. */
+  steps: BonusStep[];
+  /** Vì sao HR chưa đề xuất được; null = đề xuất được. */
+  propose_blocked: string | null;
+  /** Nhãn các đợt không trả vì không nằm trong đề xuất đã duyệt. */
+  skipped: string[];
 };
 
 const viDate = (v: string | null | undefined) => {
@@ -169,12 +189,20 @@ async function rowsOf<T>(q: PromiseLike<{ data: unknown; error: { message: strin
   return (data ?? []) as T[];
 }
 
-export async function loadHrCases(config: HrBonusConfig): Promise<{ pending: HrCase[]; decided: HrCase[] }> {
+/** onlyId: chỉ xét một hồ sơ (kiểm lại lúc HR gửi đề xuất / Sếp duyệt) — cùng luật với danh sách đang hiện. */
+export async function loadHrCases(config: HrBonusConfig, onlyId?: string): Promise<{ pending: HrCase[]; decided: HrCase[] }> {
   const db = getSupabaseAdmin();
-  const [basics, accepted, decisions] = await Promise.all([
+  let appsQ = db.from("applications").select(APP_COLUMNS).eq("offer_status", "accepted").not("referred_by", "is", null);
+  let decisionsQ = db.from("hr_bonus_decisions").select(DECISION_COLUMNS);
+  if (onlyId) {
+    appsQ = appsQ.eq("id", onlyId);
+    decisionsQ = decisionsQ.eq("application_id", onlyId);
+  }
+  const [basics, accepted, decisions, proposals] = await Promise.all([
     loadReferralBasics(),
-    rowsOf<AppRow>(db.from("applications").select(APP_COLUMNS).eq("offer_status", "accepted").not("referred_by", "is", null), "apps"),
-    rowsOf<DecisionRow>(db.from("hr_bonus_decisions").select(DECISION_COLUMNS), "decisions"),
+    rowsOf<AppRow>(appsQ, "apps"),
+    rowsOf<DecisionRow>(decisionsQ, "decisions"),
+    loadLatestProposals(onlyId),
   ]);
   const decided = new Map(decisions.map((d) => [d.application_id, d]));
   const decidedIds = decisions.filter((d) => d.decision !== null).map((d) => d.application_id);
@@ -188,8 +216,11 @@ export async function loadHrCases(config: HrBonusConfig): Promise<{ pending: HrC
       const owner = hrSourceOwner(app.referred_by, basics.staff, basics.referrers);
       if (!owner && !decision?.decision) return null;
       const start = await effectiveStartDate(app.id);
-      const pending = isPendingHrCase({ enabled: config.enabled, app, owner, startDate: start.date, decision: decision?.decision ?? null });
-      return pending || decision?.decision ? { app, owner, decision, start, pending } : null;
+      const latest = proposals.get(app.id) ?? null;
+      // Ca đã chốt "Không thưởng" mà HR đề xuất lại → quay về nhóm chờ Sếp.
+      const reproposed = config.enabled && decision?.decision === "none" && latest?.status === "pending";
+      const pending = reproposed || isPendingHrCase({ enabled: config.enabled, app, owner, startDate: start.date, decision: decision?.decision ?? null });
+      return pending || decision?.decision ? { app, owner, decision, start, pending, latest } : null;
     }),
   );
   const cases = base.filter((x) => x !== null);
@@ -200,10 +231,17 @@ export async function loadHrCases(config: HrBonusConfig): Promise<{ pending: HrC
   const work = await loadWorkStates(ids);
   const context = await loadCaseContext(db, cases.map((c) => c.app));
   const view = await Promise.all(
-    cases.map(async ({ app, owner, decision, start }): Promise<HrCase> => {
+    cases.map(async ({ app, owner, decision, start, latest }): Promise<HrCase> => {
       const [placement, payouts, jobRule] = await Promise.all([loadPlacement(app.id), loadPayouts(app.id), loadHrJobRule(app.job_id)]);
       const state = work.get(app.id) ?? "unknown";
-      const missing = decision?.decision === "bonus" ? await missingDrafts(app.id, payouts, start.date, placement?.left_date ?? null) : null;
+      const missing = decision?.decision === "bonus" ? await missingDrafts(app.id, payouts, start.date, placement?.left_date ?? null, decision.skipped_steps) : null;
+      const left = placement?.left_date ?? null;
+      const platformLeft = isLeftUnconfirmed(state, left, today);
+      const live = payouts.filter((p) => p.status !== "cancelled");
+      const steps = start.date
+        ? bonusSteps({ schedule: (jobRule ?? config).schedule, start: start.date, left, today, taken: new Set(live.map((p) => stepKey(p.milestone_months, p.milestone_days))) })
+        : null;
+      const open = latest?.status === "pending" && decision?.decision !== "bonus" ? latest : null;
       return {
         application_id: app.id,
         candidate_name: app.full_name ?? "Ứng viên",
@@ -214,7 +252,7 @@ export async function loadHrCases(config: HrBonusConfig): Promise<{ pending: HrC
         start_confirmed: start.confirmed,
         left_date: placement?.left_date ?? null,
         work_state: state,
-        platform_left: isLeftUnconfirmed(state, placement?.left_date ?? null, today),
+        platform_left: platformLeft,
         job_rule: jobRule,
         decision: decision?.decision ?? null,
         level: decision?.level ?? null,
@@ -225,13 +263,29 @@ export async function loadHrCases(config: HrBonusConfig): Promise<{ pending: HrC
         refillable: (missing?.drafts ?? []).map((d) => milestoneLabel(d.milestone_months, d.milestone_days)),
         dangers: context.dangers(app),
         notes: [...context.notes(app), ...placementNotes(placement?.history)],
-        notified: !!decision?.notified_at,
+        notified: !!decision?.notified_at || !!open,
+        proposal: open && { id: open.id, level: open.level, steps: open.steps, note: open.note, proposed_by: open.proposed_by, proposed_by_id: open.proposed_by_id, created_at: open.created_at },
+        rejected: latest?.status === "rejected" && decision?.decision !== "bonus" ? { reason: latest.reason, by: latest.decided_by, at: latest.decided_at } : null,
+        steps: steps ?? [],
+        propose_blocked: proposeBlocked({
+          enabled: config.enabled,
+          decision: decision?.decision ?? null,
+          hasOwner: owner !== null,
+          app,
+          hasReferralPayout: live.some((p) => p.beneficiary_kind !== "hr"),
+          platformLeft,
+          steps,
+        }),
+        skipped: (steps ?? []).filter((x) => decision?.skipped_steps.includes(x.key)).map((x) => x.label),
       };
     }),
   );
   const isPending = new Set(cases.filter((c) => c.pending).map((c) => c.app.id));
   return {
-    pending: view.filter((v) => isPending.has(v.application_id)).sort((a, b) => (a.start_date ?? "").localeCompare(b.start_date ?? "")),
+    // Ca có đề xuất lên trước, rồi theo ngày đi làm.
+    pending: view
+      .filter((v) => isPending.has(v.application_id))
+      .sort((a, b) => Number(!!b.proposal) - Number(!!a.proposal) || (a.start_date ?? "").localeCompare(b.start_date ?? "")),
     decided: view.filter((v) => !isPending.has(v.application_id)).sort((a, b) => (b.decided_at ?? "").localeCompare(a.decided_at ?? "")),
   };
 }
@@ -304,7 +358,7 @@ async function moveDecision(
   const at = new Date().toISOString();
   const entry = { at, by, decision: patch.decision ?? null, level: patch.level ?? null, reason: patch.reason ?? "", ...(action ? { action } : {}) };
   const q = table()
-    .update({ level: null, reason: "", decided_by: by, decided_at: at, ...patch, history: [...(Array.isArray(current?.history) ? current.history : []), entry] })
+    .update({ level: null, reason: "", skipped_steps: [], decided_by: by, decided_at: at, ...patch, history: [...(Array.isArray(current?.history) ? current.history : []), entry] })
     .eq("application_id", appId);
   const { data, error } = await (from === null ? q.is("decision", null) : q.eq("decision", from)).select("application_id");
   if (error) throw new Error(`moveDecision: ${error.message}`);
@@ -312,14 +366,15 @@ async function moveDecision(
 }
 
 /** Giữ nguyên quyết định đang có (chỉ thêm dòng lịch sử). */
-const keep = (d: DecisionRow) => ({ decision: d.decision, level: d.level, reason: d.reason, hr_user_id: d.hr_user_id, decided_by: d.decided_by, decided_at: d.decided_at });
+const keep = (d: DecisionRow) => ({ decision: d.decision, level: d.level, reason: d.reason, hr_user_id: d.hr_user_id, decided_by: d.decided_by, decided_at: d.decided_at, skipped_steps: d.skipped_steps });
 const UNDECIDED = { decision: null, decided_by: null, decided_at: null } as const;
 
 /**
- * Bỏ quyết định "Thưởng" (offer rút lại, đổi nguồn): ca quay về chờ chốt. "Không thưởng" giữ nguyên.
+ * Bỏ quyết định "Thưởng" (offer rút lại, đổi nguồn): ca quay về chờ chốt, đề xuất đang chờ bị đóng. "Không thưởng" giữ nguyên.
  * Đã có đợt duyệt / trả thì giữ quyết định: chốt lại từ đầu sẽ kẹt vì khác mức, Sếp bấm "Tạo đợt còn thiếu" khi cần.
  */
 export async function clearHrBonusDecision(appId: string, reason: string, by: string): Promise<void> {
+  await closeProposal({ application_id: appId }, "rejected", by, reason); // đề xuất đang chờ không còn đúng hồ sơ nữa
   const [current, payouts] = await Promise.all([loadDecision(appId), loadPayouts(appId)]);
   if (current?.decision !== "bonus" || hasLockedPayout(payouts)) return;
   await moveDecision(appId, current, "bonus", { ...UNDECIDED, reason, notified_at: null }, by);
@@ -369,7 +424,7 @@ async function insertDrafts(appId: string, to: Recipient, drafts: PayoutDraft[])
 }
 
 /** Đợt của ca đã chốt mà hiện không còn khoản sống nào, tính theo đúng mức đã lưu lúc chốt. */
-async function missingDrafts(appId: string, payouts: PayoutRow[], start: string | null, left: string | null): Promise<{ to: Recipient; drafts: PayoutDraft[] } | null> {
+async function missingDrafts(appId: string, payouts: PayoutRow[], start: string | null, left: string | null, skipped: string[]): Promise<{ to: Recipient; drafts: PayoutDraft[] } | null> {
   if (!start || !payouts.some((p) => p.beneficiary_kind === "hr")) return null;
   const { data, error } = await getSupabaseAdmin()
     .from("referral_payouts")
@@ -385,11 +440,20 @@ async function missingDrafts(appId: string, payouts: PayoutRow[], start: string 
   // Đợt đã duyệt / đã trả (kể cả đã sửa tiền tay) giữ nguyên; chỉ bù đợt không còn khoản sống.
   const existing = payoutsLite(payouts).map((p) => ({ ...p, rule_key: ruleKey(rule), amount_edited: false, amount_issue: null }));
   const { inserts } = planPayouts({ existing, rule, baseSalary: null, startDate: start, leftDate: left, replaceOpen: false });
-  return { to: { hr_user_id: data.hr_user_id, name: data.beneficiary_name, job_id: data.job_id, rule, source: data.rule_source }, drafts: inserts };
+  return { to: { hr_user_id: data.hr_user_id, name: data.beneficiary_name, job_id: data.job_id, rule, source: data.rule_source }, drafts: inserts.filter((d) => !skipped.includes(stepKey(d.milestone_months, d.milestone_days))) };
 }
 
-/** Sếp chốt / bỏ chốt / tạo đợt còn thiếu của 1 ca. Route phải kiểm vai Sếp trước khi gọi. null = xong. */
-export async function decideHrBonus(appId: string, action: HrBonusAction, by: { name: string }): Promise<Denied | null> {
+/**
+ * Duyệt theo đề xuất: sinh mọi đợt trừ đợt HR chủ ý bỏ, tức đã đủ ngày vào hôm gửi (proposedOn) mà không chọn.
+ * Đợt mới đủ ngày trong lúc chờ duyệt vẫn được sinh. amount = tổng tiền các đợt được chọn mà Sếp đang thấy.
+ */
+export type FromProposal = { steps: string[]; proposedOn: string; amount: number };
+
+/**
+ * Sếp chốt / bỏ chốt / tạo đợt còn thiếu của 1 ca. Route phải kiểm vai Sếp trước khi gọi. null = xong.
+ * from: gọi từ việc duyệt đề xuất (hr-bonus-review.ts) — được phép thay quyết định "Không thưởng".
+ */
+export async function decideHrBonus(appId: string, action: HrBonusAction, by: { name: string }, from?: FromProposal): Promise<Denied | null> {
   const db = getSupabaseAdmin();
   const loadApp = async () => {
     const { data, error } = await db.from("applications").select("id, offer_status, work_type, referred_by, job_id").eq("id", appId).maybeSingle();
@@ -419,7 +483,8 @@ export async function decideHrBonus(appId: string, action: HrBonusAction, by: { 
     await restore(); // vừa có đợt được duyệt trong lúc bỏ chốt
     return LOCKED;
   }
-  if (action.action === "refill" ? current?.decision !== "bonus" : current?.decision) {
+  const replaces = from && current?.decision === "none" ? "none" : null;
+  if (action.action === "refill" ? current?.decision !== "bonus" : (current?.decision ?? null) !== replaces) {
     return { error: action.action === "refill" ? "Ca này chưa chốt thưởng" : "Ca này đã chốt — bỏ chốt trước khi chốt lại", status: 409 };
   }
 
@@ -431,6 +496,7 @@ export async function decideHrBonus(appId: string, action: HrBonusAction, by: { 
     loadHrJobRule(app.job_id),
   ]);
   const owner = hrSourceOwner(app.referred_by, basics.staff, basics.referrers);
+  if (action.action === "bonus" && !from && (await loadPendingProposal(appId))) return { error: "HR đang có đề xuất chờ duyệt — duyệt hoặc từ chối đề xuất đó", status: 409 };
 
   if (action.action === "none") {
     if (payouts.some((p) => p.beneficiary_kind === "hr" && p.status === "approved")) return { error: "Còn đợt đã duyệt chờ trả — huỷ đợt đó trước", status: 409 };
@@ -441,6 +507,7 @@ export async function decideHrBonus(appId: string, action: HrBonusAction, by: { 
       await moveDecision(appId, current, "none", UNDECIDED, by.name, "undo");
       throw e;
     }
+    await closeProposal({ application_id: appId }, "rejected", by.name, action.reason);
     return null;
   }
 
@@ -463,7 +530,7 @@ export async function decideHrBonus(appId: string, action: HrBonusAction, by: { 
   };
 
   if (action.action === "refill") {
-    const missing = await missingDrafts(appId, payouts, start.date, left);
+    const missing = await missingDrafts(appId, payouts, start.date, left, current!.skipped_steps);
     if (!missing?.drafts.length) return { error: "Không có đợt nào cần tạo lại", status: 400 };
     if (!(await moveDecision(appId, current, "bonus", keep(current!), by.name, "refill"))) return RACE;
     const added = await insertDrafts(appId, missing.to, missing.drafts);
@@ -481,16 +548,31 @@ export async function decideHrBonus(appId: string, action: HrBonusAction, by: { 
   if (plan.needsManual) return { error: "Đã có đợt duyệt / trả theo mức khác — chọn đúng mức cũ hoặc nhờ Kế toán sửa tay", status: 409 };
   if (!plan.inserts.length && !hasLockedPayout(payouts)) return { error: "Ứng viên nghỉ trước khi đủ đợt nào — chọn Không thưởng", status: 400 };
 
+  let inserts = plan.inserts;
+  let skipped: string[] = [];
+  if (from) {
+    // Kiểm lại từng đợt theo lịch, ngày đi làm, ngày nghỉ ở thời điểm duyệt.
+    const base = {
+      schedule: picked.rule.schedule, start: start.date, left,
+      taken: new Set(payouts.filter((p) => p.status === "approved" || p.status === "paid").map((p) => stepKey(p.milestone_months, p.milestone_days))),
+    };
+    const bad = checkProposalSteps(from.steps, bonusSteps({ ...base, today: vnDateKey(new Date()) }));
+    if (bad) return { error: bad, status: 409 };
+    if (stepsAmount(picked.rule, from.steps) !== from.amount) return { error: "Mức thưởng vừa đổi — tải lại trang rồi duyệt lại", status: 409 };
+    skipped = skippedSteps(from.steps, bonusSteps({ ...base, today: from.proposedOn })).map((s) => s.key);
+    inserts = inserts.filter((d) => !skipped.includes(stepKey(d.milestone_months, d.milestone_days)));
+  }
+
   // Giữ chỗ quyết định trước, sinh khoản sau: người chốt thứ hai bị từ chối ngay từ đây.
-  if (!(await moveDecision(appId, current, null, { decision: "bonus", level: jobRule ? null : action.level, hr_user_id: owner.id }, by.name))) return RACE;
+  if (!(await moveDecision(appId, current, replaces, { decision: "bonus", level: jobRule ? null : action.level, hr_user_id: owner.id, skipped_steps: skipped }, by.name, from && "proposal"))) return RACE;
   // Xoá theo hồ sơ chứ không theo id: lệnh thêm có thể đã ghi xong dù phản hồi bị mất. Xoá lỗi thì ca vẫn là "đã chốt", Sếp bỏ chốt được.
   const undo = async () => {
     await deleteOpenHrPayouts(appId);
-    await moveDecision(appId, current, "bonus", UNDECIDED, by.name, "undo");
+    await moveDecision(appId, current, "bonus", replaces ? keep(current!) : UNDECIDED, by.name, "undo");
   };
   try {
     if (plan.deleteIds.length) await deleteOpenHrPayouts(appId);
-    const inserted = await insertDrafts(appId, { hr_user_id: owner.id, name: owner.display_name, job_id: app.job_id ?? null, rule: picked.rule, source: picked.source }, plan.inserts);
+    const inserted = await insertDrafts(appId, { hr_user_id: owner.id, name: owner.display_name, job_id: app.job_id ?? null, rule: picked.rule, source: picked.source }, inserts);
     if (inserted === null || !(await stillValid())) {
       await undo();
       return RACE;

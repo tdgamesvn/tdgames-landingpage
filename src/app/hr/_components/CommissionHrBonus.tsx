@@ -1,9 +1,9 @@
 "use client";
 
-// Thưởng tuyển dụng HR: ca chờ Sếp chốt, mức thưởng, lịch sử đổi mức. HR xem được, chỉ Sếp bấm (server cũng chặn).
+// Thưởng tuyển dụng HR: HR đề xuất, Sếp duyệt / từ chối hoặc tự chốt; mức thưởng, lịch sử đổi mức. Quyền do server chặn, giao diện chỉ ẩn nút.
 
 import { useState } from "react";
-import { HR_BONUS_LEVELS, HR_LEVEL_LABEL, parseHrBonusConfig, type HrBonusConfig, type HrBonusLevel } from "@/lib/hr-bonus";
+import { HR_BONUS_LEVELS, HR_LEVEL_LABEL, checkProposalSteps, parseHrBonusConfig, skippedSteps, stepsAmount, type HrBonusConfig, type HrBonusLevel } from "@/lib/hr-bonus";
 import type { HrCase, JobRuleRow, RuleHistoryRow } from "@/lib/hr-bonus-store";
 import { parseRule, type CommissionRule } from "@/lib/referral-commission";
 import { hrFetch, useHrSession } from "./HrSession";
@@ -16,14 +16,18 @@ const dayTime = (iso: string | null) =>
 
 export function HrCases({ config, cases, onReload }: { config: HrBonusConfig; cases: { pending: HrCase[]; decided: HrCase[] }; onReload: () => Promise<void> }) {
   if (!config.enabled && !cases.decided.length) return null;
+  const waiting = cases.pending.filter((c) => c.proposal).length;
   const incomplete = cases.decided.filter((c) => c.refillable.length > 0).length;
   return (
     <section className="hr-group px-4 py-3" data-testid="hr-bonus-cases">
       <h3 className="text-[14px] font-bold text-white">
-        Thưởng HR chờ Sếp chốt {cases.pending.length > 0 && <span className="text-amber-300">({cases.pending.length})</span>}
+        Thưởng HR {waiting > 0 && <span className="text-amber-300">({waiting} đề xuất chờ Sếp duyệt)</span>}
       </h3>
+      {config.enabled && (
+        <p className="mt-1 text-[12px] text-white/45">Ca hiện ở đây khi ứng viên nộp qua link của HR, offer Đã nhận và có ngày đi làm. Lịch trả: {scheduleText(config.schedule)}.</p>
+      )}
       {cases.pending.length === 0 && (
-        <p className="mt-1 text-[12px] text-white/45">{config.enabled ? "Không có ca nào chờ chốt." : "Thưởng HR đang tắt, không nhận ca mới. Bật ở mục Cài đặt."}</p>
+        <p className="mt-1 text-[12px] text-white/45">{config.enabled ? "Không có ca nào chờ xử lý." : "Thưởng HR đang tắt, không nhận ca mới. Bật ở mục Cài đặt."}</p>
       )}
       <ul className="divide-y divide-white/10">
         {cases.pending.map((c) => <PendingCase key={c.application_id} c={c} config={config} onReload={onReload} />)}
@@ -34,7 +38,7 @@ export function HrCases({ config, cases, onReload }: { config: HrBonusConfig; ca
             Đã chốt ({cases.decided.length}){incomplete > 0 && <span className="text-amber-300"> · {incomplete} ca còn thiếu đợt</span>}
           </summary>
           <ul className="divide-y divide-white/10">
-            {cases.decided.map((c) => <DecidedCase key={c.application_id} c={c} onReload={onReload} />)}
+            {cases.decided.map((c) => <DecidedCase key={c.application_id} c={c} config={config} onReload={onReload} />)}
           </ul>
         </details>
       )}
@@ -45,24 +49,160 @@ export function HrCases({ config, cases, onReload }: { config: HrBonusConfig; ca
 function useDecide(appId: string, onReload: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  async function decide(body: Record<string, unknown>) {
+  async function call(path: string, method: string, body?: Record<string, unknown>) {
     setBusy(true);
     setErr("");
-    const r = await callJson(hrFetch, `/api/hr/referrals/hr-bonus/${appId}`, "POST", body);
+    const r = await callJson(hrFetch, `/api/hr/referrals/hr-bonus/${appId}${path}`, method, body);
     if (!r.ok) setErr(r.error);
-    else await onReload();
+    else {
+      if (typeof r.data.warning === "string") alert(r.data.warning);
+      await onReload();
+    }
     setBusy(false);
   }
-  return { busy, err, decide };
+  const decide = (body: Record<string, unknown>) => call("", "POST", body);
+  const proposal = (method: "POST" | "PATCH" | "DELETE", body?: Record<string, unknown>) => call("/proposal", method, body);
+  return { busy, err, decide, proposal };
 }
 
+/** Mức áp cho ca: mức riêng của job, không có thì theo cấp bậc đang chọn. */
+const ruleOf = (c: HrCase, config: HrBonusConfig, level: HrBonusLevel | ""): CommissionRule | null =>
+  c.job_rule ?? (level ? { amount: { type: "fixed", vnd: config.levels[level] }, schedule: config.schedule } : null);
+
+function LevelSelect({ c, config, value, disabled, onChange }: { c: HrCase; config: HrBonusConfig; value: HrBonusLevel | ""; disabled: boolean; onChange: (l: HrBonusLevel | "") => void }) {
+  if (c.job_rule) return null;
+  return (
+    <select className={inputCls} value={value} disabled={disabled} aria-label={`Cấp bậc của ${c.candidate_name}`} onChange={(e) => onChange(e.target.value as HrBonusLevel | "")}>
+      <option value="">Chọn cấp bậc</option>
+      {HR_BONUS_LEVELS.map((l) => <option key={l} value={l}>{HR_LEVEL_LABEL[l]}: {money(config.levels[l])}</option>)}
+    </select>
+  );
+}
+
+/** Ô nhập lý do + Lưu / Đóng (Không thưởng, Từ chối). */
+function ReasonForm({ label, busy, onSave, onClose }: { label: string; busy: boolean; onSave: (reason: string) => void; onClose: () => void }) {
+  const [reason, setReason] = useState("");
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <input className={`${inputCls} w-72 max-w-full`} value={reason} maxLength={500} placeholder={`${label} (bắt buộc)`} aria-label={label} onChange={(e) => setReason(e.target.value)} />
+      <button type="button" disabled={busy || !reason.trim()} className="hr-primary-btn h-8 px-3 text-[12px] font-semibold" onClick={() => onSave(reason.trim())}>Lưu</button>
+      <button type="button" className="hr-secondary-btn hr-secondary-btn--sm" onClick={onClose}>Đóng</button>
+    </div>
+  );
+}
+
+/** HR: gửi đề xuất thưởng. Đợt chưa đủ ngày hiện mờ kèm ngày đủ; bỏ đợt đã đủ ngày thì phải ghi chú. */
+function ProposeForm({ c, config, onReload }: { c: HrCase; config: HrBonusConfig; onReload: () => Promise<void> }) {
+  const { busy, err, proposal } = useDecide(c.application_id, onReload);
+  const [open, setOpen] = useState(false);
+  const [level, setLevel] = useState<HrBonusLevel | "">("");
+  const [steps, setSteps] = useState(() => c.steps.filter((s) => s.state === "due").map((s) => s.key));
+  const [note, setNote] = useState("");
+  if (c.propose_blocked) return <p className="mt-1 text-[12px] text-white/50">Chưa đề xuất được: {c.propose_blocked}</p>;
+  if (!open) {
+    return <button type="button" className="hr-primary-btn mt-2 h-8 px-3 text-[12px] font-semibold" onClick={() => setOpen(true)}>Đề xuất thưởng</button>;
+  }
+  const rule = ruleOf(c, config, level);
+  const skipped = skippedSteps(steps, c.steps);
+  const problem = !rule ? "Chọn cấp bậc của ứng viên" : !steps.length ? "Chọn ít nhất một đợt cần trả" : checkProposalSteps(steps, c.steps, note.trim());
+  const why = { early: "chưa đủ ngày", left: "nghỉ trước hạn", taken: "đã có khoản", due: "đã đủ ngày" } as const;
+  return (
+    <form
+      className="mt-2 space-y-2 rounded-lg border border-white/10 p-3"
+      data-testid={`hr-propose-${c.application_id}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!problem && !busy) void proposal("POST", { level: c.job_rule ? null : level, steps, note: note.trim() });
+      }}
+    >
+      <LevelSelect c={c} config={config} value={level} disabled={busy} onChange={setLevel} />
+      {c.job_rule && <p className="text-[12px] text-white/50">Mức riêng của job: {ruleText(c.job_rule)}</p>}
+      <fieldset className="space-y-1">
+        <legend className="mb-1 text-[12px] text-white/50">Đợt cần trả</legend>
+        {c.steps.map((s) => (
+          <label key={s.key} className={`flex items-center gap-2 text-[13px] ${s.state === "due" ? "text-white/80" : "text-white/40"}`}>
+            <input type="checkbox" className="h-4 w-4 accent-amber-500" disabled={busy || s.state !== "due"} checked={steps.includes(s.key)} onChange={(e) => setSteps((x) => (e.target.checked ? [...x, s.key] : x.filter((k) => k !== s.key)))} />
+            {s.label} · {viDate(s.due_date)} · {why[s.state]}
+            {rule && s.state === "due" && ` · ${money(stepsAmount(rule, [s.key]))}`}
+          </label>
+        ))}
+      </fieldset>
+      <textarea className={`${inputCls} w-full max-w-xl`} rows={2} value={note} maxLength={500} disabled={busy} aria-label="Ghi chú cho Sếp" placeholder={skipped.length ? "Vì sao không đề xuất đợt còn lại? Vd. đã trả ở phiếu khác (bắt buộc)" : "Ghi chú cho Sếp (không bắt buộc)"} onChange={(e) => setNote(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={busy || !!problem} className="hr-primary-btn h-8 px-3 text-[12px] font-semibold">
+          {busy ? "Đang gửi…" : rule && steps.length ? `Gửi Sếp duyệt (${money(stepsAmount(rule, steps))})` : "Gửi Sếp duyệt"}
+        </button>
+        <button type="button" disabled={busy} className="hr-secondary-btn hr-secondary-btn--sm" onClick={() => setOpen(false)}>Đóng</button>
+        {problem && <span className="text-[12px] text-white/45">{problem}</span>}
+      </div>
+      {err && <p role="alert" className="text-[12px] text-red-400">{err}</p>}
+    </form>
+  );
+}
+
+/** Đề xuất đang chờ: Sếp duyệt / từ chối, người gửi rút lại. */
+function OpenProposal({ c, config, onReload }: { c: HrCase; config: HrBonusConfig; onReload: () => Promise<void> }) {
+  const me = useHrSession().me;
+  const isBoss = me?.role === "boss";
+  const { busy, err, proposal } = useDecide(c.application_id, onReload);
+  const p = c.proposal!;
+  const [level, setLevel] = useState<HrBonusLevel | "">(p.level ?? "");
+  const [refusing, setRefusing] = useState(false);
+  const rule = ruleOf(c, config, level);
+  const amount = rule ? stepsAmount(rule, p.steps) : 0;
+  const labels = p.steps.map((k) => c.steps.find((s) => s.key === k)?.label.toLowerCase() ?? k).join(", ");
+  const stale = c.propose_blocked ?? checkProposalSteps(p.steps, c.steps);
+  return (
+    <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-[13px]" data-testid={`hr-proposal-${c.application_id}`}>
+      <p className="text-white/80">
+        <strong className="text-white">{p.proposed_by}</strong> đề xuất thưởng đợt {labels}
+        {p.level && `, mức ${HR_LEVEL_LABEL[p.level]}`}
+        <span className="text-white/45"> · {dayTime(p.created_at)}</span>
+      </p>
+      {p.note && <p className="mt-1 whitespace-pre-wrap break-words text-white/60">Ghi chú: {p.note}</p>}
+      {stale && <p className="mt-1 text-[12px] text-amber-300">Chưa duyệt được: {stale}</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {isBoss ? (
+          <>
+            <LevelSelect c={c} config={config} value={level} disabled={busy} onChange={setLevel} />
+            <button
+              type="button"
+              disabled={busy || !rule || !!stale}
+              className="hr-primary-btn h-8 px-3 text-[12px] font-semibold"
+              onClick={() => {
+                if (c.dangers.length && !confirm(`${c.dangers.join("\n")}\n\nVẫn duyệt đề xuất này?`)) return;
+                void proposal("PATCH", { action: "approve", proposal_id: p.id, level: c.job_rule ? null : level, amount });
+              }}
+            >
+              {rule ? `Duyệt ${money(amount)}` : "Duyệt"}
+            </button>
+            <button type="button" disabled={busy} className="hr-secondary-btn hr-secondary-btn--sm" onClick={() => setRefusing((x) => !x)}>Từ chối</button>
+          </>
+        ) : (
+          <>
+            <span className="text-[12px] text-amber-300">Chờ Sếp duyệt{rule && ` · ${money(amount)}`}</span>
+            {me?.user.id === p.proposed_by_id && (
+              <button type="button" disabled={busy} className="hr-secondary-btn hr-secondary-btn--sm" onClick={() => { if (confirm("Rút lại đề xuất này?")) void proposal("DELETE"); }}>Rút lại</button>
+            )}
+          </>
+        )}
+      </div>
+      {refusing && <ReasonForm label="Lý do từ chối" busy={busy} onSave={(reason) => void proposal("PATCH", { action: "reject", proposal_id: p.id, reason })} onClose={() => setRefusing(false)} />}
+      {err && <p role="alert" className="mt-1 text-[12px] text-red-400">{err}</p>}
+    </div>
+  );
+}
+
+const Rejected = ({ c }: { c: HrCase }) =>
+  c.rejected && <p className="mt-1 text-[12px] text-red-300">Đề xuất trước bị từ chối: {c.rejected.reason} ({c.rejected.by}, {dayTime(c.rejected.at)})</p>;
+
 function PendingCase({ c, config, onReload }: { c: HrCase; config: HrBonusConfig; onReload: () => Promise<void> }) {
-  const isBoss = useHrSession().me?.role === "boss";
+  const { me, can } = useHrSession();
+  const isBoss = me?.role === "boss";
   const { busy, err, decide } = useDecide(c.application_id, onReload);
   const [level, setLevel] = useState<HrBonusLevel | "">("");
   const [refusing, setRefusing] = useState(false);
-  const [reason, setReason] = useState("");
-  const rule: CommissionRule | null = c.job_rule ?? (level ? { amount: { type: "fixed", vnd: config.levels[level] }, schedule: config.schedule } : null);
+  const rule = ruleOf(c, config, level);
 
   return (
     <li className="py-3" data-testid={`hr-case-${c.application_id}`}>
@@ -85,14 +225,9 @@ function PendingCase({ c, config, onReload }: { c: HrCase; config: HrBonusConfig
             <ul className="mt-1 list-disc pl-4 text-[12px] text-white/50">{c.notes.map((n) => <li key={n}>{n}</li>)}</ul>
           )}
         </div>
-        {isBoss ? (
+        {isBoss && !c.proposal && (
           <div className="flex flex-wrap items-center gap-2">
-            {!c.job_rule && (
-              <select className={inputCls} value={level} disabled={busy} aria-label={`Cấp bậc của ${c.candidate_name}`} onChange={(e) => setLevel(e.target.value as HrBonusLevel | "")}>
-                <option value="">Chọn cấp bậc</option>
-                {HR_BONUS_LEVELS.map((l) => <option key={l} value={l}>{HR_LEVEL_LABEL[l]}: {money(config.levels[l])}</option>)}
-              </select>
-            )}
+            <LevelSelect c={c} config={config} value={level} disabled={busy} onChange={setLevel} />
             <button
               type="button"
               disabled={busy || !rule || c.platform_left}
@@ -106,25 +241,23 @@ function PendingCase({ c, config, onReload }: { c: HrCase; config: HrBonusConfig
             </button>
             <button type="button" disabled={busy} className="hr-secondary-btn hr-secondary-btn--sm" onClick={() => setRefusing((x) => !x)}>Không thưởng</button>
           </div>
-        ) : (
-          <span className="text-[12px] text-white/45">Chờ Sếp chốt</span>
         )}
       </div>
-      {isBoss && rule && <p className="mt-1 text-[12px] text-white/50">{c.job_rule ? "Mức riêng của job: " : ""}{ruleText(rule)}</p>}
-      {refusing && (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input className={`${inputCls} w-72 max-w-full`} value={reason} maxLength={500} placeholder="Lý do không thưởng (bắt buộc)" aria-label="Lý do không thưởng" onChange={(e) => setReason(e.target.value)} />
-          <button type="button" disabled={busy || !reason.trim()} className="hr-primary-btn h-8 px-3 text-[12px] font-semibold" onClick={() => void decide({ action: "none", reason: reason.trim() })}>Lưu</button>
-          <button type="button" className="hr-secondary-btn hr-secondary-btn--sm" onClick={() => setRefusing(false)}>Đóng</button>
-        </div>
-      )}
+      {isBoss && !c.proposal && !c.rejected && <p className="mt-1 text-[12px] text-white/45">HR chưa đề xuất. Sếp chốt thẳng cũng được.</p>}
+      {!c.proposal && <Rejected c={c} />}
+      {c.decision === "none" && <p className="mt-1 text-[12px] text-white/50">Trước đó đã chốt Không thưởng: {c.reason}. Duyệt sẽ thay quyết định này.</p>}
+      {c.proposal && <OpenProposal key={c.proposal.id} c={c} config={config} onReload={onReload} />}
+      {!c.proposal && !isBoss && can("referrals.manage") && <ProposeForm c={c} config={config} onReload={onReload} />}
+      {isBoss && !c.proposal && rule && <p className="mt-1 text-[12px] text-white/50">{c.job_rule ? "Mức riêng của job: " : ""}{ruleText(rule)}</p>}
+      {refusing && !c.proposal && <ReasonForm label="Lý do không thưởng" busy={busy} onSave={(reason) => void decide({ action: "none", reason })} onClose={() => setRefusing(false)} />}
       {err && <p role="alert" className="mt-1 text-[12px] text-red-400">{err}</p>}
     </li>
   );
 }
 
-function DecidedCase({ c, onReload }: { c: HrCase; onReload: () => Promise<void> }) {
-  const isBoss = useHrSession().me?.role === "boss";
+function DecidedCase({ c, config, onReload }: { c: HrCase; config: HrBonusConfig; onReload: () => Promise<void> }) {
+  const { me, can } = useHrSession();
+  const isBoss = me?.role === "boss";
   const { busy, err, decide } = useDecide(c.application_id, onReload);
   return (
     <li className="flex flex-wrap items-start justify-between gap-2 py-2 text-[13px]">
@@ -134,6 +267,9 @@ function DecidedCase({ c, onReload }: { c: HrCase; onReload: () => Promise<void>
           {c.decision === "bonus" ? `Thưởng${c.level ? `, mức ${HR_LEVEL_LABEL[c.level]}` : ", mức riêng của job"}` : `Không thưởng: ${c.reason}`}
           {c.decided_by && ` · ${c.decided_by}, ${dayTime(c.decided_at)}`}
         </p>
+        {c.skipped.length > 0 && <p className="text-[12px] text-white/50">Không trả đợt {c.skipped.join(", ").toLowerCase()} (không nằm trong đề xuất đã duyệt)</p>}
+        {c.decision === "none" && <Rejected c={c} />}
+        {c.decision === "none" && !isBoss && can("referrals.manage") && <ProposeForm c={c} config={config} onReload={onReload} />}
         {err && <p role="alert" className="text-[12px] text-red-400">{err}</p>}
       </div>
       {isBoss && c.refillable.length > 0 && (
