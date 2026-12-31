@@ -6994,3 +6994,8 @@ tdgamestudio.com/hr; lỗi thì revert riêng commit (b). Kiểm tra lại cron 
 - Hà My: 03/12 → nghỉ 18/12 (Phương nhập 30/12) = 12 ngày làm việc T2–T6. Lịch sếp chốt là đủ 1 tháng / 2 tháng → chưa đủ đợt 1. Phương đang theo lịch 15/60 ngày trong bản đề xuất.
 - Bảo Anh: TTD-0002 chỉ là đợt 1 (250k); /hr ghi "Không thưởng" để khỏi trả trùng, nên đợt 2 không có chỗ duyệt. Offer trên /hr còn "Chờ trả lời", chưa có ngày đi làm.
 - Đề xuất: HR bấm "Đề xuất thưởng" (level + đợt + ghi chú) → sếp Duyệt / Từ chối kèm lý do. Next Step: chờ sếp OK + chốt 2 ca.
+- Sếp chốt lại (ảnh Discord 15:12–15:35): 1 tháng / 2 tháng CHỈ áp cho giới thiệu nội bộ; thưởng HR là 50% đủ 15 ngày + 50% đủ 60 ngày. Lời khuyên "giữ 1/2 tháng, không thưởng Hà My" của em trước đó là sai chính sách.
+- Đã làm: PUT cấu hình trên prod bằng TD Games Assistant (chỉ đổi lịch; vẫn TẮT; mức tiền + lịch nội bộ giữ nguyên, có dòng lịch sử đổi mức). Sửa `DEFAULT_HR_BONUS`, test, spec, DECISIONS. 638/638 test, tsc, eslint sạch. Code push [skip ci], đi kèm lần deploy sau (prod đọc cấu hình đã lưu nên không cần deploy ngay).
+- Tính theo ngày LỊCH: Hà My 03/12 + 15 = 18/12, nghỉ đúng 18/12 → đủ đợt 1 (Junior/Mid 500k), không có đợt 2. Nếu sếp muốn ngày LÀM VIỆC thì Hà My mới 12 ngày, chưa đủ — đã hỏi sếp.
+- Bảo Anh đợt 2: cần Phương chuyển offer "Đã nhận" + nhập ngày đi làm; sau đó Bỏ chốt → Thưởng Intern → huỷ đợt 1 (đã trả ở TTD-0002).
+- "/hr làm chức năng góp ý" của sếp: hiểu là nút Đề xuất thưởng Phương xin. Next Step: chờ sếp OK làm nút + bật thưởng HR.

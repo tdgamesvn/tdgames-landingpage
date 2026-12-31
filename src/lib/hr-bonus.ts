@@ -28,11 +28,14 @@ export type HrBonusConfig = { enabled: boolean; levels: Record<HrBonusLevel, num
 /** app_settings key. */
 export const HR_BONUS_CONFIG_KEY = "hr_recruit_bonus";
 
-/** Sếp chốt 2026-12-30: 500k / 1 triệu / 2 triệu; 50% đủ 1 tháng + 50% đủ 2 tháng. Tắt tới khi Sếp bật. */
+/**
+ * Sếp chốt: 500k / 1 triệu / 2 triệu (30/12); 50% đủ 15 ngày + 50% đủ 60 ngày, hết bảo hành (31/12). Ngày tính theo lịch.
+ * Chính sách riêng của HR, khác giới thiệu nội bộ (1 tháng / 2 tháng, DEFAULT_RULES). Tắt tới khi Sếp bật.
+ */
 export const DEFAULT_HR_BONUS: HrBonusConfig = {
   enabled: false,
   levels: { intern: 500_000, junior_mid: 1_000_000, senior: 2_000_000 },
-  schedule: [{ months: 1, percent: 50 }, { months: 2, percent: 50 }],
+  schedule: [{ months: 0, percent: 50, days: 15 }, { months: 0, percent: 50, days: 60 }],
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

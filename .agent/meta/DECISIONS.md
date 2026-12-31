@@ -443,7 +443,8 @@ Nhà cung cấp chặn UDP 123 ra ngoài → systemd-timesyncd không bao giờ 
 Spec `docs/superpowers/specs/2026-12-30-hr-recruit-bonus-design.md`.
 - HR được thưởng ca tự tìm (ứng viên nộp qua link của tài khoản HR). Hồ sơ có người giới thiệu thì HR không được thêm.
 - **Không khoản thưởng HR nào tự sinh**: hệ thống liệt kê ca đủ điều kiện, Sếp chốt từng ca. Lý do: HR sửa được ngày đi làm, mã ref, offer nên không để điều kiện tự động quyết định tiền của chính HR.
-- Mức 500k / 1 triệu / 2 triệu, 50% đủ 1 tháng + 50% đủ 2 tháng; job có mức riêng thì ghi đè. Không có mốc ngày áp dụng.
+- Mức 500k / 1 triệu / 2 triệu; job có mức riêng thì ghi đè. Không có mốc ngày áp dụng.
+- Lịch trả **50% đủ 15 ngày + 50% đủ 60 ngày** (ngày lịch, sếp chốt lại 2026-12-31). Chính sách riêng của HR; 1 tháng / 2 tháng chỉ áp cho giới thiệu nội bộ.
 - Chỉ Sếp duyệt khoản mà người nhận là tài khoản HR, kể cả qua referrer. `checkPayoutAction` bắt buộc truyền đủ cờ chặn (`PayoutGuard`).
 - Người đã nghỉ: lấy `status` của Platform (`hiring_status`), không có ngày nghỉ. `inactive` mà hồ sơ chưa có ngày nghỉ (hoặc ghi ngày tương lai) → chặn chốt / duyệt / trả. Không nối / không trả lời → chỉ cảnh báo.
 - Chốt dùng update có điều kiện trên `hr_bonus_decisions` để giữ chỗ, sinh khoản sau, rồi soát lại hồ sơ; không dùng transaction vì supabase-js không có.

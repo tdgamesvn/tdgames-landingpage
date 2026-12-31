@@ -6,7 +6,7 @@ import {
   parseHrBonusConfig, parseHrJobRule, payoutCode, payoutKpis, payoutsCsv, readHrBonusConfig, refChangeTouchesHr, workStatesFrom, type CsvPayout,
 } from "./hr-bonus.ts";
 import {
-  HR_BOSS_ONLY_MSG, LEFT_BEFORE_DUE_MSG, PLATFORM_LEFT_MSG, addDays, checkPayoutAction, filterPayouts, milestoneLabel, parseReferrerInput, parseRule, planPayouts,
+  DEFAULT_RULES, HR_BOSS_ONLY_MSG, LEFT_BEFORE_DUE_MSG, PLATFORM_LEFT_MSG, addDays, checkPayoutAction, filterPayouts, milestoneLabel, parseReferrerInput, parseRule, planPayouts,
   rescheduleDueDates, resolveBeneficiary, ruleKey, type CommissionRule, type ReferrerLite, type StaffLite,
 } from "./referral-commission.ts";
 import { effectivePermissions } from "./hr-permissions.ts";
@@ -23,10 +23,11 @@ const plan = (o: Partial<Parameters<typeof planPayouts>[0]>) =>
   planPayouts({ existing: [], rule: null, baseSalary: null, startDate: "2026-12-03", leftDate: null, replaceOpen: false, ...o });
 const junior = (hrBonusRule(DEFAULT_HR_BONUS, null, "junior_mid") as { rule: CommissionRule }).rule;
 
-test("mặc định: tắt, 500k/1tr/2tr, 1 tháng 50% + 2 tháng 50%", () => {
+test("mặc định: tắt, 500k/1tr/2tr, 15 ngày 50% + 60 ngày 50%; giới thiệu nội bộ vẫn 1 tháng / 2 tháng", () => {
   assert.equal(DEFAULT_HR_BONUS.enabled, false);
   assert.deepEqual(DEFAULT_HR_BONUS.levels, { intern: 500_000, junior_mid: 1_000_000, senior: 2_000_000 });
-  assert.deepEqual(plan({ rule: junior }).inserts.map((x) => [x.amount, x.due_date]), [[500_000, "2027-01-03"], [500_000, "2027-02-03"]]);
+  assert.deepEqual(plan({ rule: junior }).inserts.map((x) => [x.amount, x.due_date]), [[500_000, "2026-12-18"], [500_000, "2027-02-01"]]);
+  assert.deepEqual(DEFAULT_RULES.internal?.schedule, [{ months: 1, percent: 50 }, { months: 2, percent: 50 }]);
 });
 
 test("cấu hình: thiếu / hỏng → tắt; sai số tiền hoặc tổng % → lỗi", () => {
@@ -124,17 +125,19 @@ test("workStatesFrom: active / inactive / không nối / trạng thái lạ / Pl
 test("nhận offer → rút → nhận lại sau khi đợt 1 đã trả: chốt lại chỉ sinh đợt 2; khác mức thì xử lý tay", () => {
   const key = ruleKey(junior);
   const existing = [
-    { id: "1", milestone_months: 1, status: "paid" as const, due_date: "2027-01-03", rule_key: key },
-    { id: "2", milestone_months: 2, status: "cancelled" as const, due_date: "2027-02-03", rule_key: key },
+    { id: "1", milestone_months: 0, milestone_days: 15, status: "paid" as const, due_date: "2026-12-18", rule_key: key },
+    { id: "2", milestone_months: 0, milestone_days: 60, status: "cancelled" as const, due_date: "2027-02-01", rule_key: key },
   ];
-  assert.deepEqual(plan({ existing, rule: junior }).inserts.map((x) => x.milestone_months), [2]);
+  assert.deepEqual(plan({ existing, rule: junior }).inserts.map((x) => x.milestone_days), [60]);
   const senior = (hrBonusRule(DEFAULT_HR_BONUS, null, "senior") as { rule: CommissionRule }).rule;
   assert.equal(plan({ existing, rule: senior }).needsManual, true);
 });
 
-test("nghỉ trước đợt 1 → không có đợt nào; nghỉ giữa hai đợt → chỉ đợt 1", () => {
-  assert.equal(plan({ rule: junior, leftDate: "2026-12-20" }).inserts.length, 0);
-  assert.deepEqual(plan({ rule: junior, leftDate: "2027-01-10" }).inserts.map((x) => x.milestone_months), [1]);
+test("nghỉ trước đợt 1 → không có đợt nào; nghỉ đúng ngày đủ 15 ngày hoặc giữa hai đợt → chỉ đợt 1", () => {
+  const days = (leftDate: string) => plan({ rule: junior, leftDate }).inserts.map((x) => x.milestone_days);
+  assert.deepEqual(days("2026-12-17"), []);
+  assert.deepEqual(days("2026-12-18"), [15], "ca Hà My: đi làm 03/12, nghỉ 18/12");
+  assert.deepEqual(days("2027-01-10"), [15]);
 });
 
 test("đổi mã ref sang hoặc khỏi mã HR → đụng tới HR", () => {
